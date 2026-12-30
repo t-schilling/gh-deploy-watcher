@@ -4,6 +4,10 @@ A macOS menu bar tool that watches the GitHub Actions deploy workflows you choos
 
 > **Note: this is NOT a `gh` extension.** Despite the `gh-` prefix, it is not installed with `gh extension install` and `gh deploy-watcher` does not exist. It is a SwiftBar plugin; it reaches GitHub only through the `gh` CLI (the local selection window also runs a small server on your machine, see Security and privacy).
 
+## Native app (beta)
+
+There is also a native menu bar app, in Swift, that does the same job without SwiftBar or Python and reads the same `config.json`. See [app/README.md](app/README.md). Run one or the other, not both. The rest of this page is about the SwiftBar plugin.
+
 ## What the menu looks like
 
 The menu bar shows `GH` followed by one icon for the overall state (for example `GH 🟢`):
