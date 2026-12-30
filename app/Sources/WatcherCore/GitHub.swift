@@ -228,6 +228,38 @@ public func currentLogin(runner: GhRunner) throws -> String {
     try runner.run(["api", "user", "--jq", ".login"]).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
+/// Whether `gh` can be used.
+public enum GhStatus: Equatable, Sendable {
+    case loggedIn(String)
+    case notLoggedIn
+    case missing(String)
+    case unknown(String)
+
+    /// What the user has to fix before anything can be checked; `nil` if nothing is known to be wrong.
+    public var problem: String? {
+        switch self {
+        case .missing(let message): return message
+        case .notLoggedIn: return "gh is not logged in: run gh auth login"
+        case .loggedIn, .unknown: return nil
+        }
+    }
+}
+
+public func ghStatus(runner: GhRunner) -> GhStatus {
+    do {
+        return .loggedIn(try currentLogin(runner: runner))
+    } catch {
+        let failure = error as? GhError
+        let message = failure?.message ?? error.localizedDescription
+        switch failure?.kind {
+        case .missing?: return .missing(message)
+        case .auth?: return .notLoggedIn
+        case .network?, .rateLimit?: return .unknown(message)
+        default: return authOK(runner: runner) ? .unknown(message) : .notLoggedIn
+        }
+    }
+}
+
 private let repoNameRegex = try! NSRegularExpression(
     pattern: #"(?!\.{1,2}/)[A-Za-z0-9_.][A-Za-z0-9_.-]*/(?!\.{1,2}\z)[A-Za-z0-9_.][A-Za-z0-9_.-]*"#)
 

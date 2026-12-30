@@ -236,6 +236,52 @@ let engineSuites: [(String, () -> Void)] = [
         checkEqual(overall([prdKey: ok], error: "gh auth login"), .error)
         checkEqual(overall([prdKey: failed(1)], polling: false), .paused)
     }),
+    ("menuStatus", {
+        func status(_ c: Config, polling: Bool = true, configError: String? = nil,
+                    ghProblem: String? = nil, error: String? = nil) -> MenuStatus {
+            Engine(state: AppState(polling: polling))
+                .menuStatus(c, configError: configError, ghProblem: ghProblem, error: error)
+        }
+        let broken = "config.json is not valid JSON"
+        let unreadable = MenuStatus(state: .error, text: "Deploy watcher: config.json cannot be read")
+        checkEqual(status(Config(), configError: broken), unreadable)
+        checkEqual(status(Config(), polling: false, configError: broken), unreadable)
+        // A last good config is still watched.
+        checkEqual(status(config(), configError: broken).state, .ok)
+        let none = MenuStatus(state: .error, text: "Deploy watcher: No repos configured")
+        checkEqual(status(Config()), none)
+        checkEqual(status(config([])), none)
+        checkEqual(status(Config(), polling: false).state, .paused)
+        checkEqual(status(config()), MenuStatus(state: .ok, text: "All deploys are OK"))
+        for polling in [true, false] {
+            checkEqual(status(config(), polling: polling, ghProblem: "gh CLI not found"),
+                       MenuStatus(state: .error, text: "Deploy watcher: gh CLI not found"))
+        }
+        checkEqual(status(config(), error: "x"),
+                   MenuStatus(state: .error, text: "Deploy watcher: cannot check some deploys"))
+        checkEqual(status(config(), polling: false),
+                   MenuStatus(state: .paused, text: "Deploy watcher: polling is paused"))
+    }),
+    ("newlyVisibleRepos", {
+        let engine = Engine(state: AppState(filter: .prd))
+        let one = config([workflow("prd.yml")])
+        checkEqual(engine.newlyVisibleRepos(from: Config(), to: one), ["acme/api"])
+        checkEqual(engine.newlyVisibleRepos(from: one, to: one), [])
+        checkEqual(engine.newlyVisibleRepos(from: one, to: Config()), [])
+        // Hidden by the filter, so nothing to poll.
+        checkEqual(engine.newlyVisibleRepos(from: one, to: config()), [])
+        checkEqual(engine.newlyVisibleRepos(from: one, to: config([workflow("prd.yml"), workflow("b.yml")])),
+                   ["acme/api"])
+        let moved = config([workflow("prd.yml"), workflow("dev.yml")])
+        checkEqual(engine.newlyVisibleRepos(from: config(), to: moved), ["acme/api"])
+    }),
+    ("rerunDetail", {
+        let now = ISO8601DateFormatter().date(from: "2026-01-27T11:00:00Z")!
+        var old = run(1, "failure")
+        old.title = "Merge pull request #482 from a/b"
+        checkEqual(rerunDetail(label: "PRD \u{b7} EU\u{202e}", run: old, now: now),
+                   "PRD \u{b7} EU \u{b7} run from 12d ago \u{b7} #482")
+    }),
     ("togglePrunesCollapsed", {
         var engine = Engine(state: AppState(collapsed: ["gone/repo"]))
         engine.toggle("other/repo", config: config())

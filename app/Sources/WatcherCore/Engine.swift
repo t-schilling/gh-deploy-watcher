@@ -17,6 +17,28 @@ public struct FailureNotice: Equatable {
     }
 }
 
+/// What the menu bar icon shows, and its tooltip.
+public struct MenuStatus: Equatable {
+    public var state: OverallState
+    public var text: String
+
+    public init(state: OverallState, text: String) {
+        self.state = state
+        self.text = text
+    }
+}
+
+private func description(_ state: OverallState) -> String {
+    switch state {
+    case .paused: return "Deploy watcher: polling is paused"
+    case .error: return "Deploy watcher: cannot check some deploys"
+    case .prdFailed: return "A PRD deploy failed"
+    case .devFailed: return "A DEV deploy failed"
+    case .running: return "A deploy is running"
+    case .ok: return "All deploys are OK"
+    }
+}
+
 private func allRefs(_ c: Config) -> [WorkflowRef] {
     c.repos.flatMap { repo in
         repo.workflows.map { WorkflowRef(repo: repo.repo, file: $0.file, env: $0.env, label: $0.label) }
@@ -38,6 +60,12 @@ public struct Engine {
 
     public func visibleRefs(_ c: Config) -> [WorkflowRef] {
         allRefs(c).filter { envVisible($0.env, state.filter) }
+    }
+
+    /// Repos with a workflow that `new` shows and `old` did not, so they are worth polling now.
+    public func newlyVisibleRepos(from old: Config, to new: Config) -> Set<String> {
+        let before = Set(visibleRefs(old).map(\.key))
+        return Set(visibleRefs(new).filter { !before.contains($0.key) }.map(\.repo))
     }
 
     /// Merges a poll into the state and returns the failures to notify. The caller saves the state
@@ -115,6 +143,22 @@ public struct Engine {
     public func overall(_ c: Config, error: String?) -> OverallState {
         let items = visibleRefs(c).map { ($0.env, runClass($0.key)) }
         return overallState(items, polling: state.polling, error: error)
+    }
+
+    /// `overall`, except that it is never green when nothing is being watched or `gh` is unusable.
+    public func menuStatus(_ c: Config, configError: String?, ghProblem: String?,
+                           error: String?) -> MenuStatus {
+        if let ghProblem { return MenuStatus(state: .error, text: "Deploy watcher: \(ghProblem)") }
+        if allRefs(c).isEmpty {
+            if configError != nil {
+                return MenuStatus(state: .error, text: "Deploy watcher: config.json cannot be read")
+            }
+            if state.polling {
+                return MenuStatus(state: .error, text: "Deploy watcher: No repos configured")
+            }
+        }
+        let overall = overall(c, error: error)
+        return MenuStatus(state: overall, text: description(overall))
     }
 
     /// `nil` marks a workflow whose fetch failed.

@@ -133,6 +133,11 @@ public func runRef(_ title: String) -> String {
     return String(String.UnicodeScalarView(title.unicodeScalars.prefix(refMax)))
 }
 
+/// What the production re-run alert says about the run, so an old cached failure is recognisable.
+public func rerunDetail(label: String, run: Run, now: Date) -> String {
+    "\(clean(label)) \u{b7} run from \(ageText(run.createdAt, now: now)) ago \u{b7} \(runRef(run.title))"
+}
+
 public func workflowKey(repo: String, file: String) -> String {
     "\(repo)/\(file)"
 }

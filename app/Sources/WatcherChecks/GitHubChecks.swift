@@ -206,6 +206,27 @@ let githubSuites: [(String, () -> Void)] = [
         checkEqual(try? currentLogin(runner: login), "octocat")
         checkEqual(login.calls, [["api", "user", "--jq", ".login"]])
     }),
+    ("ghStatusMapping", {
+        func status(_ error: GhError, authOK: Bool = false) -> GhStatus {
+            ghStatus(runner: FakeRunner { args in
+                if args.first == "auth" && authOK { return "" }
+                throw error
+            })
+        }
+        checkEqual(ghStatus(runner: FakeRunner("octocat\n")), .loggedIn("octocat"))
+        checkEqual(status(GhError(kind: .missing, message: "gh CLI not found")), .missing("gh CLI not found"))
+        checkEqual(status(GhError(kind: .auth, message: "x")), .notLoggedIn)
+        checkEqual(status(GhError(kind: .network, message: "n")), .unknown("n"))
+        checkEqual(status(GhError(kind: .rateLimit, message: "r")), .unknown("r"))
+        checkEqual(status(GhError(kind: .other, message: "o")), .notLoggedIn)
+        checkEqual(status(GhError(kind: .other, message: "o"), authOK: true), .unknown("o"))
+    }),
+    ("ghStatusProblem", {
+        checkEqual(GhStatus.missing("gh CLI not found").problem, "gh CLI not found")
+        checkEqual(GhStatus.notLoggedIn.problem, "gh is not logged in: run gh auth login")
+        checkEqual(GhStatus.loggedIn("octocat").problem, nil)
+        checkEqual(GhStatus.unknown("offline").problem, nil)
+    }),
     ("validRepoName", {
         for good in ["acme/api", "a.b/c_d-e", ".github/.github", "a/b-.."] {
             check(validRepoName(good), "rejected \(good)")
