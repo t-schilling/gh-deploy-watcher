@@ -221,6 +221,21 @@ let configSuites: [(String, () -> Void)] = [
             checkEqual(listDir(dir), ["config.json"])
         }
     }),
+    ("saveRejectsInvalidDraft", {
+        withTempDir { dir in
+            let path = dir.appendingPathComponent("config.json")
+            try saveConfig(sample, at: path)
+            let before = try Data(contentsOf: path)
+            let workflow = Workflow(file: "d.yml", env: .dev, label: "x")
+            let duplicate = Config(repos: [RepoConfig(repo: "a/b", workflows: [workflow, workflow])])
+            let message = "duplicate workflow d.yml in a/b"
+            checkEqual(errorMessage { try validateConfig(duplicate) }, message)
+            checkEqual(errorMessage { try saveConfig(duplicate, at: path) }, message)
+            checkEqual(try Data(contentsOf: path), before)
+            checkEqual(listDir(dir), ["config.json"])
+            check(errorMessage { try validateConfig(sample) } == nil, "valid config rejected")
+        }
+    }),
     ("configDirHonorsEnv", {
         checkEqual(configDir(env: ["GH_DEPLOY_WATCHER_HOME": "/tmp/watcher", "HOME": "/Users/x"]).path,
                    "/tmp/watcher")

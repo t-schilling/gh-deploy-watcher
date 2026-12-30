@@ -22,6 +22,8 @@ final class WatcherStore {
     @ObservationIgnored private let configURL: URL
     @ObservationIgnored private let stateURL: URL
     @ObservationIgnored private let gate = PassGate()
+    /// Repos re-run while a pass was running, to poll once it ends.
+    @ObservationIgnored private var rerunFollowUps: Set<String> = []
     /// What `app-state.json` holds, so unchanged state is not written again.
     @ObservationIgnored private var savedState: AppState
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -106,7 +108,7 @@ final class WatcherStore {
         Task {
             do {
                 try await offMain { try rerunFailed(repo: repo, runId: runId, runner: runner) }
-                runPass(engine.visibleRefs(config).filter { $0.repo == repo })
+                pollAfterRerun([repo])
             } catch {
                 let message = (error as? GhError)?.message ?? error.localizedDescription
                 notifier.rerunFailed(message)
@@ -132,7 +134,7 @@ final class WatcherStore {
         }
     }
 
-    /// Writes `config.json`. A broken file is only overwritten with `force` (the Settings reset).
+    /// Writes `config.json` if `c` is valid. A broken file is only overwritten with `force` (the Settings reset).
     func save(_ c: Config, force: Bool = false) throws {
         // The file may have broken since the watcher last reported.
         reloadConfig()
@@ -141,9 +143,18 @@ final class WatcherStore {
         reloadConfig()
     }
 
-    /// Runs one poll of `refs`, unless a pass is already running.
-    private func runPass(_ refs: [WorkflowRef], baseline: Bool = false) {
-        guard gate.tryBegin() else { return }
+    /// Unlike other triggers, this one is not lost to a running pass: that pass may have asked
+    /// GitHub before the re-run.
+    private func pollAfterRerun(_ repos: Set<String>) {
+        if !runPass(engine.visibleRefs(config).filter { repos.contains($0.repo) }) {
+            rerunFollowUps.formUnion(repos)
+        }
+    }
+
+    /// Runs one poll of `refs`. False, and nothing happens, if a pass is already running.
+    @discardableResult
+    private func runPass(_ refs: [WorkflowRef], baseline: Bool = false) -> Bool {
+        guard gate.tryBegin() else { return false }
         isPolling = true
         let runner = runner
         Task {
@@ -151,7 +162,13 @@ final class WatcherStore {
             finish(pass, baseline: baseline)
             isPolling = false
             gate.end()
+            if !rerunFollowUps.isEmpty {
+                let repos = rerunFollowUps
+                rerunFollowUps = []
+                pollAfterRerun(repos)
+            }
         }
+        return true
     }
 
     private func finish(_ pass: PollPass, baseline: Bool) {

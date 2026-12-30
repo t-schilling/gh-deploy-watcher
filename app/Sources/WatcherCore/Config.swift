@@ -121,6 +121,20 @@ private func parseWorkflow(_ raw: Any, repo: String) throws -> Workflow {
     return Workflow(file: file, env: env, label: label)
 }
 
+/// The JSON object stored in `config.json`.
+private func jsonObject(_ c: Config) -> [String: Any] {
+    let repos: [[String: Any]] = c.repos.map { repo in
+        ["repo": repo.repo,
+         "workflows": repo.workflows.map { ["file": $0.file, "env": $0.env.rawValue, "label": $0.label] }]
+    }
+    return ["repos": repos]
+}
+
+/// Throws the `ConfigError` that loading `c` back from disk would.
+public func validateConfig(_ c: Config) throws {
+    _ = try parseConfig(jsonObject(c))
+}
+
 /// A missing file gives an empty config.
 public func loadConfig(at url: URL) throws -> Config {
     let data: Data
@@ -145,11 +159,8 @@ public func loadConfig(at url: URL) throws -> Config {
 }
 
 public func saveConfig(_ c: Config, at url: URL) throws {
-    let repos: [[String: Any]] = c.repos.map { repo in
-        ["repo": repo.repo,
-         "workflows": repo.workflows.map { ["file": $0.file, "env": $0.env.rawValue, "label": $0.label] }]
-    }
-    var data = try JSONSerialization.data(withJSONObject: ["repos": repos],
+    try validateConfig(c)
+    var data = try JSONSerialization.data(withJSONObject: jsonObject(c),
                                           options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     data.append(UInt8(ascii: "\n"))
     try writeAtomically(data, to: url)
