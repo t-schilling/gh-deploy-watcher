@@ -8,7 +8,7 @@
     </linearGradient>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#bg)"/>
-  <!-- the logo's 24x24 grid, centred on the square -->
+  <!-- the logo's 24x24 grid, placed so the drawn artwork, not the grid, is centred on the square -->
   <g transform="translate(115 146) scale(31)">
     <path d="M4 9.5 L4.6 3.2 L9 6.6 Q12 5.7 15 6.6 L19.4 3.2 L20 9.5 Q21 12.5 19.8 15.3 Q17.8 20.4 12 20.4 Q6.2 20.4 4.2 15.3 Q3 12.5 4 9.5 Z"
           fill="#30a46c" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>

@@ -34,7 +34,7 @@ build asks to let `codesign` use the key, choose Allow, never Always Allow.
 4. To start it with your Mac, turn on **Launch at login** in Settings > General.
 5. Once the app works, turn off the SwiftBar plugin: choose **Stop polling** in its menu, or remove it
    with `./install.sh --uninstall` from the repo root (your config stays). With both running you get
-   duplicate notifications, and together they exceed the GitHub rate limit.
+   duplicate notifications, and together they can exceed the GitHub rate limit.
 
 ## Where things live
 

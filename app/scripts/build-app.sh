@@ -40,7 +40,7 @@ echo "==> signing"
 IDENTITIES="$(security find-identity -v -p codesigning || true)"
 if grep -q "$CERT" <<<"$IDENTITIES"; then
   IDENTITY="$CERT"
-  swiftc -O -o "$BUILD/signing-key" scripts/signing-key.swift 2>/dev/null
+  swiftc -O -suppress-warnings -o "$BUILD/signing-key" scripts/signing-key.swift
   if [ "$("$BUILD/signing-key" status "$HOME/Library/Keychains/login.keychain-db" "$CERT" || true)" = protected ]; then
     echo "macOS asks to let 'codesign' use the key '$CERT': choose Allow, never Always Allow."
   else
