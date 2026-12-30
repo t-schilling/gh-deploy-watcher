@@ -47,7 +47,7 @@ struct AddRepoSheet: View {
         Text("Add repo").font(.headline)
         TextField("Search repos", text: $query)
             .textFieldStyle(.roundedBorder)
-        content(repos) { all in
+        content(repos, progress: "Loading repositories…") { all in
             let shown = query.isEmpty ? all : all.filter { $0.localizedCaseInsensitiveContains(query) }
             List(shown, id: \.self) { name in
                 Button { choose(name) } label: {
@@ -140,12 +140,18 @@ struct AddRepoSheet: View {
     }
 
     @ViewBuilder private func content<Value, Content: View>(
-        _ loading: Loading<Value>, @ViewBuilder done: (Value) -> Content
+        _ loading: Loading<Value>, progress: String? = nil, @ViewBuilder done: (Value) -> Content
     ) -> some View {
         switch loading {
         case .busy:
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group {
+                if let progress {
+                    ProgressView(progress)
+                } else {
+                    ProgressView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
             VStack(spacing: 8) {
                 Text(verbatim: displayText(message))
@@ -179,7 +185,7 @@ struct AddRepoSheet: View {
             guard !Task.isCancelled else { return }
             let preselected = Set(preselect(all).map(\.path))
             candidates = .done(offerableWorkflows(all, repo: repo, config: config).map { info in
-                let (env, label) = suggest(info)
+                let (env, label) = suggestForSettings(info)
                 return Candidate(name: clean(info.name), state: clean(info.state),
                                  workflow: Workflow(file: info.file, env: env, label: label),
                                  selected: preselected.contains(info.path))

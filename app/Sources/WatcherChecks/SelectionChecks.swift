@@ -27,6 +27,21 @@ let selectionSuites: [(String, () -> Void)] = [
             check(got == (env, label), "\(name): \(got)")
         }
     }),
+    ("suggestForSettingsPrefersPrd", {
+        let cases: [(String, String, Env)] = [
+            ("Deploy: Production Chile", "deploy.cl.yml", .prd),
+            ("Deploy to prod-eu", "deploy-prod-eu.yml", .prd),
+            ("Release", "deploy_PRD.yml", .prd),
+            ("Deploy dev", "deploy-dev.yml", .dev),
+            ("Reproduce bug", "reproduce.yml", .dev),
+        ]
+        for (name, file, env) in cases {
+            let info = wf(name, file)
+            let got = suggestForSettings(info)
+            checkEqual(got.0, env)
+            checkEqual(got.1, suggest(info).1)
+        }
+    }),
     ("PreselectTests.test_filters", {
         let a = wf("\u{1F680} PRD - Deploy to EU", "deploy-prd-eu.yaml")
         let old = wf("PRD - Deploy to EU", "deploy-prd-eu-old.yaml")

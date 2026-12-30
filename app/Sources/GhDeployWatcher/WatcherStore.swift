@@ -4,6 +4,8 @@ import WatcherCore
 
 private let minimumInterval = 60
 private let pollConcurrency = 4
+/// Listing every repo is one paginated call, which takes far longer than a poll's calls.
+private let listTimeout: TimeInterval = 120
 
 /// The app's single source of truth: config, engine state and everything that triggers a poll.
 @MainActor @Observable
@@ -18,6 +20,8 @@ final class WatcherStore {
     private(set) var ghLogin: String?
 
     @ObservationIgnored private let runner: GhRunner
+    /// Only for the lists Settings asks for.
+    @ObservationIgnored private let listRunner: GhRunner
     @ObservationIgnored private let notifier: Notifying
     @ObservationIgnored let configURL: URL
     @ObservationIgnored private let stateURL: URL
@@ -30,9 +34,11 @@ final class WatcherStore {
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var configWatcher: ConfigWatcher?
 
-    init(runner: GhRunner = ProcessGhRunner(), notifier: Notifying = UserNotifier(),
-         directory: URL = configDir()) {
+    init(runner: GhRunner = ProcessGhRunner(),
+         listRunner: GhRunner = ProcessGhRunner(timeout: listTimeout),
+         notifier: Notifying = UserNotifier(), directory: URL = configDir()) {
         self.runner = runner
+        self.listRunner = listRunner
         self.notifier = notifier
         configURL = directory.appendingPathComponent("config.json")
         stateURL = directory.appendingPathComponent("app-state.json")
@@ -117,12 +123,12 @@ final class WatcherStore {
     }
 
     func fetchRepos() async throws -> [String] {
-        let runner = runner
+        let runner = listRunner
         return try await offMain { try listRepos(runner: runner) }
     }
 
     func fetchWorkflows(of repo: String) async throws -> [WorkflowInfo] {
-        let runner = runner
+        let runner = listRunner
         return try await offMain { try listWorkflows(repo: repo, runner: runner) }
     }
 

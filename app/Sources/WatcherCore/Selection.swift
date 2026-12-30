@@ -64,6 +64,17 @@ public func suggest(_ w: WorkflowInfo) -> (Env, String) {
     return (env, tail.isEmpty ? prefix : "\(prefix) \u{00b7} \(tail)")
 }
 
+/// `suggest`, but PRD whenever a production word appears anywhere in the name or file stem, so a
+/// re-run of such a workflow is confirmed. `suggest` itself stays as the plugin has it.
+public func suggestForSettings(_ w: WorkflowInfo) -> (Env, String) {
+    let (env, label) = suggest(w)
+    let stem = ((w.path as NSString).lastPathComponent as NSString).deletingPathExtension
+    let tokens = "\(clean(w.name)) \(clean(stem))".lowercased().unicodeScalars
+        .split(whereSeparator: { !isAlphanumeric($0) })
+    let production = tokens.contains { prdWords.contains(String($0)) }
+    return (production ? .prd : env, label)
+}
+
 public func preselect(_ ws: [WorkflowInfo]) -> [WorkflowInfo] {
     ws.filter { w in
         let text = "\(w.name) \(w.path)".lowercased()
