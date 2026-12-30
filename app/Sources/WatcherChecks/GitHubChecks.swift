@@ -1,20 +1,29 @@
 import Foundation
 import WatcherCore
 
-private final class FakeRunner: GhRunner, @unchecked Sendable {
-    let out: String
-    let error: GhError?
-    private(set) var calls: [[String]] = []
+/// Records each call. Answers with `out`/`error`, or with `respond` when the answer depends on the
+/// args. `poll` calls it from several threads at once.
+final class FakeRunner: GhRunner, @unchecked Sendable {
+    private let respond: @Sendable ([String]) throws -> String
+    private let lock = NSLock()
+    private var recorded: [[String]] = []
 
-    init(_ out: String = "", error: GhError? = nil) {
-        self.out = out
-        self.error = error
+    var calls: [[String]] { lock.withLock { recorded } }
+
+    init(respond: @escaping @Sendable ([String]) throws -> String) {
+        self.respond = respond
+    }
+
+    convenience init(_ out: String = "", error: GhError? = nil) {
+        self.init { _ in
+            if let error { throw error }
+            return out
+        }
     }
 
     func run(_ args: [String]) throws -> String {
-        calls.append(args)
-        if let error { throw error }
-        return out
+        lock.withLock { recorded.append(args) }
+        return try respond(args)
     }
 }
 
@@ -35,7 +44,7 @@ private func latest(_ out: String) throws -> Run? {
 }
 
 /// `tests/fixtures/run_list_failure.json` with the REST field names.
-private func restRun(_ overrides: [String: Any] = [:]) -> String {
+func restRun(_ overrides: [String: Any] = [:]) -> String {
     var run: [String: Any] = [
         "id": 1002, "status": "completed", "conclusion": "failure",
         "created_at": "2026-01-15T11:00:00Z",

@@ -15,7 +15,7 @@ public func parseAttempt(_ v: Any?) -> Int {
     return value
 }
 
-public struct Run: Codable, Equatable {
+public struct Run: Codable, Equatable, Sendable {
     public var id: Int
     public var status: String
     public var conclusion: String?
@@ -67,7 +67,7 @@ public func classify(_ run: Run?) -> RunClass {
     return .unknown
 }
 
-public enum Env: String, Codable {
+public enum Env: String, Codable, Sendable {
     case prd, dev
 }
 

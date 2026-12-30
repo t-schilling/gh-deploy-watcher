@@ -1,7 +1,7 @@
 import Foundation
 
 /// The last thing fetched for one workflow.
-public enum Entry: Codable, Equatable {
+public enum Entry: Codable, Equatable, Sendable {
     case run(Run)
     case none
     case error(String)

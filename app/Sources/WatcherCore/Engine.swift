@@ -1,0 +1,137 @@
+import Foundation
+
+private let notifiedCap = 200
+
+/// A failed run to announce. `key` is the workflow key.
+public struct FailureNotice: Equatable {
+    public var key: String
+    public var repo: String
+    public var label: String
+    public var run: Run
+
+    public init(key: String, repo: String, label: String, run: Run) {
+        self.key = key
+        self.repo = repo
+        self.label = label
+        self.run = run
+    }
+}
+
+private func allRefs(_ c: Config) -> [WorkflowRef] {
+    c.repos.flatMap { repo in
+        repo.workflows.map { WorkflowRef(repo: repo.repo, file: $0.file, env: $0.env, label: $0.label) }
+    }
+}
+
+/// Every change to `AppState`, including the decision of which failures are news.
+///
+/// `state.seen` holds the workflows that have had a result since they became visible and
+/// configured: the first result of any other workflow is a silent baseline.
+public struct Engine {
+    public var state: AppState
+
+    public init(state: AppState) {
+        self.state = state
+    }
+
+    public func visibleRefs(_ c: Config) -> [WorkflowRef] {
+        allRefs(c).filter { envVisible($0.env, state.filter) }
+    }
+
+    /// Merges a poll into the state and returns the failures to notify. The caller saves the state
+    /// before sending them, so each run attempt is announced at most once.
+    public mutating func apply(_ p: PollPass, config: Config, now: Double, baseline: Bool) -> [FailureNotice] {
+        var notices: [FailureNotice] = []
+        var seen = Set(state.seen)
+        // A pass can finish after the filter or the config changed; what is no longer shown is dropped.
+        for ref in visibleRefs(config) {
+            let key = ref.key
+            guard let entry = p.results[key] else { continue }
+            if case .run(let run) = entry, classify(run) == .failed, !state.notified.contains(run.notifyKey) {
+                state.notified.append(run.notifyKey)
+                if !baseline && seen.contains(key) {
+                    notices.append(FailureNotice(key: key, repo: ref.repo, label: ref.label, run: run))
+                }
+            }
+            if seen.insert(key).inserted { state.seen.append(key) }
+            state.last[key] = entry
+        }
+        state.lastPoll = now
+        state.notified = Array(state.notified.suffix(notifiedCap))
+        return notices
+    }
+
+    /// Returns true when a workflow became visible, so it is worth polling now.
+    public mutating func setFilter(_ f: Filter, config: Config) -> Bool {
+        let before = Set(visibleRefs(config).map(\.key))
+        state.filter = f
+        let after = Set(visibleRefs(config).map(\.key))
+        let hidden = Set(allRefs(config).map(\.key)).subtracting(after)
+        state.seen.removeAll { hidden.contains($0) }
+        return !after.isSubset(of: before)
+    }
+
+    public mutating func configChanged(_ c: Config) {
+        let configured = Set(allRefs(c).map(\.key))
+        state.seen.removeAll { !configured.contains($0) }
+        state.last = state.last.filter { configured.contains($0.key) }
+        pruneCollapsed(c)
+    }
+
+    public mutating func toggle(_ repo: String, config: Config) {
+        if let index = state.collapsed.firstIndex(of: repo) {
+            state.collapsed.remove(at: index)
+        } else {
+            state.collapsed.append(repo)
+        }
+        pruneCollapsed(config, keep: repo)
+    }
+
+    /// Drops collapsed repos that are no longer configured. An empty config (e.g. the file briefly
+    /// missing) must not wipe the list.
+    private mutating func pruneCollapsed(_ c: Config, keep: String? = nil) {
+        guard !c.repos.isEmpty else { return }
+        let known = Set(c.repos.map(\.repo))
+        state.collapsed.removeAll { !known.contains($0) && $0 != keep }
+    }
+
+    /// The menu bar state. Only visible workflows count; `error` is the last pass's global error.
+    public func overall(_ c: Config, error: String?) -> OverallState {
+        let items = visibleRefs(c).map { ($0.env, runClass($0.key)) }
+        return overallState(items, polling: state.polling, error: error)
+    }
+
+    /// `nil` marks a workflow whose fetch failed.
+    private func runClass(_ key: String) -> RunClass? {
+        switch state.last[key] {
+        case .run(let run)?: return classify(run)
+        case .error?: return nil
+        case Entry.none?, nil: return RunClass.none
+        }
+    }
+
+    /// Compact status of a repo's visible workflows, worst first.
+    public func summary(repo: RepoConfig) -> String {
+        let classes = repo.workflows
+            .filter { envVisible($0.env, state.filter) }
+            .map { runClass(workflowKey(repo: repo.repo, file: $0.file)) }
+        if classes.isEmpty { return "no workflows in this view" }
+        let failed = classes.filter { $0 == .failed }.count
+        let running = classes.filter { $0 == .running }.count
+        let errors = classes.filter { $0 == nil }.count
+        let success = classes.filter { $0 == .success }.count
+        if success == classes.count { return "🟢 \(success)/\(success)" }
+        var parts: [String] = []
+        if failed > 0 { parts.append("🔴 \(failed) failed") }
+        if running > 0 { parts.append("🟡 \(running) running") }
+        if errors > 0 { parts.append("⚠ \(errors) error") }
+        let other = classes.count - failed - running - errors - success
+        if other > 0 { parts.append("⚪ \(other) other") }
+        if success > 0 { parts.append("🟢 \(success)") }
+        return parts.joined(separator: " · ")
+    }
+
+    public static func callsPerHour(visible: Int, interval: Int) -> Int {
+        visible * 3600 / interval
+    }
+}
