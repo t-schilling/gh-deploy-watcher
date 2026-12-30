@@ -31,6 +31,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/GhDeployWatcher"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
+ICONSET="$BUILD/AppIcon.iconset"
+swift scripts/render-icon.swift Resources/AppIcon.svg "$ICONSET"
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+
 echo "==> signing"
 # Capture first: piping into `grep -q` under pipefail can SIGPIPE-false-negative.
 IDENTITIES="$(security find-identity -v -p codesigning || true)"
