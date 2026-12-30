@@ -7,7 +7,7 @@ func versionIsSet() {
 
 let suites: [(String, () -> Void)] = [
     ("versionIsSet", versionIsSet),
-] + modelSuites + selectionSuites
+] + modelSuites + selectionSuites + configSuites + appStateSuites
 
 for (name, suite) in suites {
     let before = failures.count
