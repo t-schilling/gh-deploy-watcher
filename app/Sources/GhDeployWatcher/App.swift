@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct GhDeployWatcherApp: App {
+    @State private var store = WatcherStore()
+
     var body: some Scene {
         MenuBarExtra {
             VStack(spacing: 8) {
