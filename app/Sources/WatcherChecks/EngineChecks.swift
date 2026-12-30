@@ -147,6 +147,15 @@ let engineSuites: [(String, () -> Void)] = [
         engine.configChanged(config())
         checkEqual(apply(&engine, [devKey: failed(40)]), [])
     }),
+    ("missingConfigKeepsSeenAndLast", {
+        var engine = watching()
+        engine.configChanged(Config())
+        checkEqual(engine.state.seen.sorted(), [devKey, prdKey])
+        checkEqual(engine.state.last.keys.sorted(), [devKey, prdKey])
+        // The file is back: a failure that happened meanwhile is still news.
+        engine.configChanged(config())
+        checkEqual(apply(&engine, [prdKey: failed(10)]).count, 1)
+    }),
     ("newAttemptNotifiesOnce", {
         var engine = watching()
         checkEqual(apply(&engine, [prdKey: failed(10)]).count, 1)

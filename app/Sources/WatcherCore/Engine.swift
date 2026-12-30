@@ -86,8 +86,11 @@ public struct Engine {
     public mutating func configChanged(_ c: Config) {
         let configured = Set(allRefs(c).map(\.key))
         let visible = Set(visibleRefs(c).map(\.key))
-        state.seen.removeAll { !visible.contains($0) }
-        state.last = state.last.filter { configured.contains($0.key) }
+        // An empty config (e.g. the file briefly missing) must not forget what was seen.
+        if !c.repos.isEmpty {
+            state.seen.removeAll { !visible.contains($0) }
+            state.last = state.last.filter { configured.contains($0.key) }
+        }
         pruneCollapsed(c)
     }
 
