@@ -58,7 +58,7 @@ func restRun(_ overrides: [String: Any] = [:]) -> String {
 }
 
 /// Runs `body` with a temp dir holding an executable `gh` shell script.
-private func withFakeGh(_ script: String, _ body: (URL) throws -> Void) {
+func withFakeGh(_ script: String, _ body: (URL) throws -> Void) {
     withTempDir { dir in
         let gh = dir.appendingPathComponent("gh")
         try Data("#!/bin/sh\n\(script)\n".utf8).write(to: gh)
@@ -67,7 +67,7 @@ private func withFakeGh(_ script: String, _ body: (URL) throws -> Void) {
     }
 }
 
-private func ghRunner(_ dir: URL, timeout: TimeInterval = 10) -> ProcessGhRunner {
+func ghRunner(_ dir: URL, timeout: TimeInterval = 10) -> ProcessGhRunner {
     ProcessGhRunner(extraPath: [], timeout: timeout, environment: ["PATH": dir.path])
 }
 
@@ -223,7 +223,7 @@ let githubSuites: [(String, () -> Void)] = [
     }),
     ("ghStatusProblem", {
         checkEqual(GhStatus.missing("gh CLI not found").problem, "gh CLI not found")
-        checkEqual(GhStatus.notLoggedIn.problem, "gh is not logged in: run gh auth login")
+        checkEqual(GhStatus.notLoggedIn.problem, "Not signed in to GitHub")
         checkEqual(GhStatus.loggedIn("octocat").problem, nil)
         checkEqual(GhStatus.unknown("offline").problem, nil)
     }),

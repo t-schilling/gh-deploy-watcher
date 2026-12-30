@@ -7,7 +7,9 @@ you choose, notifies you when one fails and can re-run its failed jobs.
 
 - macOS 14 or later.
 - Apple's Command Line Tools (`xcode-select --install`). Xcode is not needed.
-- The [GitHub CLI](https://cli.github.com) `gh`, logged in with `gh auth login`.
+- The [GitHub CLI](https://cli.github.com) `gh` (`brew install gh`). If it is not signed in, the panel
+  and Settings > General offer **Sign in to GitHub…**: the app runs `gh auth login --web`, copies the
+  one-time code and opens GitHub to approve it. Settings > General can also switch account or sign out.
 
 ## Build
 
@@ -54,3 +56,6 @@ Not covered by the checks; verify by hand after installing:
 - [ ] A DEV re-run runs directly.
 - [ ] After sleep and wake, one pass runs.
 - [ ] Launch at login works after logging out and in.
+- [ ] Sign in: with gh signed out, **Sign in to GitHub…** copies the code, opens github.com/login/device,
+      and after approval the icon leaves gray and a pass runs. Cancel stops it.
+- [ ] Switch account and Sign out in Settings > General.
