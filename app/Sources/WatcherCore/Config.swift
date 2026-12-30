@@ -70,7 +70,8 @@ public func validWorkflowFile(_ f: String) -> Bool {
         && (f.hasSuffix(".yml") || f.hasSuffix(".yaml"))
 }
 
-/// How a rejected value appears in a message: like Python's `%r` for strings and null, otherwise JSON.
+/// How a rejected value appears in a message: quoted strings, `None` for null (the format the
+/// original Python tool used), otherwise JSON.
 private func describe(_ value: Any?) -> String {
     guard let value, !(value is NSNull) else { return "None" }
     if let text = value as? String { return "'\(text)'" }

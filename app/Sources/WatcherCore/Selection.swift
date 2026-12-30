@@ -65,7 +65,7 @@ public func suggest(_ w: WorkflowInfo) -> (Env, String) {
 }
 
 /// `suggest`, but PRD whenever a production word appears anywhere in the name or file stem, so a
-/// re-run of such a workflow is confirmed. `suggest` itself stays as the plugin has it.
+/// re-run of such a workflow is confirmed. `suggest` itself keeps the first-word rule.
 public func suggestForSettings(_ w: WorkflowInfo) -> (Env, String) {
     let (env, label) = suggest(w)
     let stem = ((w.path as NSString).lastPathComponent as NSString).deletingPathExtension

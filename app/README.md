@@ -1,61 +1,49 @@
-# GH Deploy Watcher (native macOS app)
+# GH Deploy Watcher: development
 
-Menu bar app (beta) that replaces the SwiftBar plugin: it shows the latest run of the deploy workflows
-you choose, notifies you when one fails and can re-run its failed jobs.
+For installing and using the app, see the [README](../README.md) at the root. This page is for working
+on the code.
 
-## Prerequisites
+## Layout
 
-- macOS 14 or later.
-- Apple's Command Line Tools (`xcode-select --install`). Xcode is not needed.
-- The [GitHub CLI](https://cli.github.com) `gh` (`brew install gh`). If it is not signed in, the panel
-  and Settings > General offer **Sign in to GitHub…**: the app runs `gh auth login --web`, copies the
-  one-time code and opens GitHub to approve it. Settings > General can also switch account or sign out.
+SwiftPM package with `swift-tools-version:6.0`, macOS 14, Swift 5 language mode. It builds with the
+Command Line Tools only. XCTest is not available there, so `WatcherChecks` takes its place.
 
-## Build
+- `Sources/WatcherCore`: pure logic, with no UI.
+  - The model and its status rules.
+  - `config.json` and `app-state.json`, read and written atomically with permissions `0600`.
+  - The only code that runs `gh` (`GitHub.swift`, plus `SignIn.swift` for `gh auth login --web`).
+  - Polling (`Poller.swift`) and notification decisions (`Engine.swift`).
+- `Sources/GhDeployWatcher`: the SwiftUI/AppKit app.
+  - The menu bar extra, the panel and Settings.
+  - `WatcherStore`, the single source of truth for the UI.
+  - The notifier and the PRD confirmation.
+- `Sources/WatcherChecks`: an executable that runs every check suite.
+  - It fakes `gh` with a `FakeRunner`, or with a temporary shell script named `gh`, and never calls
+    GitHub.
+  - The one exception is `GHDW_LIVE=1`, which makes a single read-only call against the first
+    configured workflow.
+- `Resources/`: `Info.plist` and `AppIcon.svg`, the source of the `.icns`.
+- `scripts/`:
+  - `build-app.sh`: build, sign, `--install`, `--check`;
+  - `make-cert.sh`: the local signing identity; `GHDW_KEYCHAIN` picks another keychain;
+  - `signing-key.swift`, `render-icon.swift`.
+
+## Commands
 
 Run from this folder (`app/`).
 
 ```sh
-bash scripts/make-cert.sh             # once: creates the "GH Deploy Watcher Local" signing identity
+swift run WatcherChecks               # all checks, prints "checks ok (N suites)"
+bash scripts/build-app.sh --check     # the same, through the build script
 bash scripts/build-app.sh             # builds .build/bundle/GH Deploy Watcher.app
-bash scripts/build-app.sh --install   # builds and installs to /Applications
-bash scripts/build-app.sh --check     # runs the checks only
+bash scripts/build-app.sh --install   # builds and installs to /Applications (quits the running app)
 ```
 
-`make-cert.sh` changes your login keychain (it adds the identity and trusts it for code signing) and
-asks for your password. Without it the app is signed ad-hoc, and notifications may not work. When a
-build asks to let `codesign` use the key, choose Allow, never Always Allow.
+Bundle id `local.gh-deploy-watcher`, executable `GhDeployWatcher`, `LSUIElement` (menu bar only).
 
-## First run
+## Design docs
 
-1. Install with `--install` and open **GH Deploy Watcher** from /Applications. It lives in the menu
-   bar only, with no Dock icon.
-2. In **Settings…**, add repos and workflows (skip this if you already use the plugin: its
-   `config.json` is picked up).
-3. Press **Start polling** and allow notifications. Failures that already exist do not notify.
-4. To start it with your Mac, turn on **Launch at login** in Settings > General.
-5. Once the app works, turn off the SwiftBar plugin: choose **Stop polling** in its menu, or remove it
-   with `./install.sh --uninstall` from the repo root (your config stays). With both running you get
-   duplicate notifications, and together they can exceed the GitHub rate limit.
-
-## Where things live
-
-In `~/.config/gh-deploy-watcher/`, or in `$GH_DEPLOY_WATCHER_HOME` if set (an app opened from Finder
-does not see variables from your shell):
-
-- `config.json`: what to watch. Shared with the plugin, same format.
-- `app-state.json`: polling on/off, filter, interval, cached results and notified runs. App only.
-
-## Owner checklist
-
-Not covered by the checks; verify by hand after installing:
-
-- [ ] Finder shows the cat icon for `/Applications/GH Deploy Watcher.app`.
-- [ ] A new failure sends one notification, and **Open run** opens it.
-- [ ] A PRD re-run asks for confirmation, and Cancel does nothing.
-- [ ] A DEV re-run runs directly.
-- [ ] After sleep and wake, one pass runs.
-- [ ] Launch at login works after logging out and in.
-- [ ] Sign in: with gh signed out, **Sign in to GitHub…** copies the code, opens github.com/login/device,
-      and after approval the icon leaves gray and a pass runs. Cancel stops it.
-- [ ] Switch account and Sign out in Settings > General.
+- [Native app design](../docs/superpowers/specs/2026-12-30-native-mac-app-design.md) and
+  [plan](../docs/superpowers/plans/2026-12-30-native-mac-app.md)
+- [In-app sign-in](../docs/superpowers/specs/2026-12-30-gh-sign-in-design.md)
+- [Manual checks](../docs/manual-checks.md): what the checks cannot cover

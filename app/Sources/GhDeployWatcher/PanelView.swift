@@ -158,7 +158,7 @@ func displayText(_ text: String) -> String {
     clean(text.components(separatedBy: .newlines).joined(separator: " "))
 }
 
-/// Same rule as `render._last_poll`.
+/// Seconds, minutes, hours or days since the last poll, rounded down.
 private func lastPollText(_ lastPoll: Double?, now: Date) -> String {
     guard let lastPoll else { return "never" }
     let elapsed = now.timeIntervalSince1970 - lastPoll
