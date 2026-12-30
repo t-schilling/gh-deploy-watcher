@@ -77,7 +77,7 @@ func signInFailureCarriesMessage() {
 func signInCanBeCancelled() {
     withFakeGh(#"""
     echo "! First copy your one-time code: AB12-CD34" >&2
-    /bin/sleep 30
+    exec /bin/sleep 30
     """#) { dir in
         let started = Date()
         let (_, end) = try startAndWait(dir, cancelWhen: { parseDeviceCode($0) != nil })
@@ -87,7 +87,7 @@ func signInCanBeCancelled() {
 }
 
 func signInTimesOut() {
-    withFakeGh("/bin/sleep 30") { dir in
+    withFakeGh("exec /bin/sleep 30") { dir in
         let (_, end) = try startAndWait(dir, timeout: 0.5)
         checkEqual(end, .timedOut)
     }

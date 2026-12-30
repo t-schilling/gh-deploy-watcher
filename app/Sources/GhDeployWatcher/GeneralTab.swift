@@ -54,9 +54,11 @@ struct GeneralTab: View {
                 if case .loggedIn(let login)? = store.ghStatus, store.signIn == .idle {
                     HStack {
                         Spacer()
+                        if store.signingOut { ProgressView().controlSize(.small) }
                         Button("Switch account…") { store.startSignIn() }
                         Button("Sign out…") { confirmingSignOut = true }
                     }
+                    .disabled(store.signingOut)
                     .confirmationDialog("Sign \(login) out of gh?", isPresented: $confirmingSignOut) {
                         Button("Sign out", role: .destructive) { store.signOut() }
                         Button("Cancel", role: .cancel) {}
@@ -65,6 +67,11 @@ struct GeneralTab: View {
                     }
                 } else {
                     SignInControls(store: store)
+                }
+                if let error = store.signOutError {
+                    Text(verbatim: "Sign-out failed: \(displayText(error))")
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
                 }
                 LabeledContent("Config") {
                     Button("Open config file") { NSWorkspace.shared.open(store.configURL) }

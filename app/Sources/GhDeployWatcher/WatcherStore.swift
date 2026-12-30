@@ -6,6 +6,8 @@ private let minimumInterval = 60
 private let pollConcurrency = 4
 /// Listing every repo is one paginated call, which takes far longer than a poll's calls.
 private let listTimeout: TimeInterval = 120
+/// gh prints its code within a second or two; longer means it is stuck or its output changed.
+private let codeDeadline = 30
 
 /// The app's single source of truth: config, engine state and everything that triggers a poll.
 @MainActor @Observable
@@ -22,11 +24,20 @@ final class WatcherStore {
     /// The last check of `gh`; `nil` until the first one ends.
     private(set) var ghStatus: GhStatus?
     private(set) var signIn: SignInState = .idle
+    /// `gh auth logout` is running.
+    private(set) var signingOut = false
+    /// Why the last sign-out failed.
+    private(set) var signOutError: String?
 
     @ObservationIgnored private let runner: GhRunner
     /// Runs `gh auth login`, which waits for the browser.
     @ObservationIgnored private let signInRunner: ProcessGhRunner
     @ObservationIgnored private var signInRun: LongRun?
+    /// gh printed no code in time, so the run was cancelled.
+    @ObservationIgnored private var signInStalled = false
+    /// Counts `checkGh` calls, so only the latest one's answer is kept.
+    @ObservationIgnored private var ghCheckGeneration = 0
+    @ObservationIgnored private var terminateObserver: NSObjectProtocol?
     /// Only for the lists Settings asks for.
     @ObservationIgnored private let listRunner: GhRunner
     @ObservationIgnored private let notifier: Notifying
@@ -62,6 +73,12 @@ final class WatcherStore {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.woke() }
+        }
+        // `gh auth login` would otherwise outlive the app until its code expires.
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cancelSignIn() }
         }
         Task { _ = await checkGh() }
         if state.polling {
@@ -149,16 +166,23 @@ final class WatcherStore {
 
     func checkGh() async -> GhStatus {
         let runner = runner
+        ghCheckGeneration += 1
+        let generation = ghCheckGeneration
         let status = (try? await offMain { WatcherCore.ghStatus(runner: runner) }) ?? .unknown("cannot run gh")
-        ghProblem = status.problem
-        ghStatus = status
+        // A check that started before a sign-in or sign-out must not overwrite a newer answer.
+        if generation == ghCheckGeneration {
+            ghProblem = status.problem
+            ghStatus = status
+        }
         return status
     }
 
     /// Starts `gh auth login --web`: its one-time code is copied and the GitHub page opened.
     func startSignIn() {
-        guard signInRun == nil else { return }
+        guard signInRun == nil, !signingOut else { return }
         signIn = .starting
+        signInStalled = false
+        signOutError = nil
         do {
             signInRun = try signInRunner.start(signInArgs, timeout: signInTimeout, onOutput: { [weak self] text in
                 guard let code = parseDeviceCode(text) else { return }
@@ -168,6 +192,15 @@ final class WatcherStore {
             })
         } catch {
             signIn = .failed((error as? GhError)?.message ?? error.localizedDescription)
+            return
+        }
+        let started = signInRun
+        Task {
+            try? await Task.sleep(for: .seconds(codeDeadline))
+            // Only this run: it may have been cancelled and another one started since.
+            guard signIn == .starting, let run = signInRun, run === started else { return }
+            signInStalled = true
+            run.cancel()
         }
     }
 
@@ -191,15 +224,18 @@ final class WatcherStore {
 
     /// Signs the current account out of `gh`; gh then uses another of its accounts, if it has one.
     func signOut() {
-        guard case .loggedIn(let user)? = ghStatus, signInRun == nil else { return }
+        guard case .loggedIn(let user)? = ghStatus, signInRun == nil, !signingOut else { return }
+        signingOut = true
+        signOutError = nil
         let runner = runner
         Task {
             do {
                 _ = try await offMain { try runner.run(signOutArgs(user: user)) }
             } catch {
-                signIn = .failed((error as? GhError)?.message ?? error.localizedDescription)
+                signOutError = (error as? GhError)?.message ?? error.localizedDescription
             }
             _ = await checkGh()
+            signingOut = false
         }
     }
 
@@ -213,12 +249,18 @@ final class WatcherStore {
 
     private func signInEnded(_ end: LongRunEnd) {
         signInRun = nil
+        // Whatever the end, gh's session may have changed.
+        Task {
+            // Not lost to a pass that started with the old credentials.
+            if case .loggedIn = await checkGh(), engine.state.polling {
+                pollOrQueue(Set(engine.visibleRefs(config).map(\.repo)))
+            }
+        }
         switch end {
         case .success:
             signIn = .idle
-            Task {
-                if case .loggedIn = await checkGh(), engine.state.polling { pollNow() }
-            }
+        case .cancelled where signInStalled:
+            signIn = .failed("gh did not show a sign-in code. Try again, or run gh auth login in a terminal.")
         case .cancelled:
             signIn = .idle
         case .timedOut:

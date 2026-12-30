@@ -43,7 +43,8 @@ public final class LongRun: @unchecked Sendable {
         self.process = process
     }
 
-    /// Stops the process; it then ends as `.cancelled`. Does nothing once it has ended.
+    /// Stops the process; it then ends as `.cancelled`, unless it had already exited successfully.
+    /// Sends the signal at once, so it is safe to call while the app quits.
     public func cancel() { stop(.cancelled) }
 
     func stop(_ reason: LongRunEnd) {
@@ -106,10 +107,11 @@ extension ProcessGhRunner {
             // end: a child of gh may keep the pipe open long after gh is gone.
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
                 reader.readabilityHandler = nil
-                if let reason = run.reason {
-                    completion(reason)
-                } else if status == 0 {
+                // A success that raced a cancel or the timeout still signed the user in.
+                if status == 0 {
                     completion(.success)
+                } else if let reason = run.reason {
+                    completion(reason)
                 } else {
                     let message = buffer.value.trimmingCharacters(in: .whitespacesAndNewlines)
                     completion(.failure(GhError(kind: classifyError(message), message: message)))
@@ -119,6 +121,9 @@ extension ProcessGhRunner {
         do {
             try process.run()
         } catch {
+            // Neither handler will run: drop them, and what they hold.
+            reader.readabilityHandler = nil
+            process.terminationHandler = nil
             throw GhError(kind: .missing, message: "cannot run gh: \(error.localizedDescription)")
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { run.stop(.timedOut) }
