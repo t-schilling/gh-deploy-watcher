@@ -83,19 +83,25 @@ public struct ProcessGhRunner: GhRunner {
             }
     }
 
-    public func run(_ args: [String]) throws -> String {
+    /// A process for `gh args` with stdin closed, not yet started. Throws if gh is not found.
+    func makeProcess(_ args: [String]) throws -> Process {
         guard let gh = locateGh() else {
             var listed: Set<String> = []
             let looked = searchPath.filter { listed.insert($0).inserted }.joined(separator: ", ")
             throw GhError(kind: .missing, message: "gh CLI not found (looked in: \(looked))")
         }
         let process = Process()
-        let stdout = Pipe()
-        let stderr = Pipe()
         process.executableURL = gh
         process.arguments = args
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
+        return process
+    }
+
+    public func run(_ args: [String]) throws -> String {
+        let process = try makeProcess(args)
+        let stdout = Pipe()
+        let stderr = Pipe()
         process.standardOutput = stdout
         process.standardError = stderr
         let exited = DispatchSemaphore(value: 0)
@@ -239,7 +245,7 @@ public enum GhStatus: Equatable, Sendable {
     public var problem: String? {
         switch self {
         case .missing(let message): return message
-        case .notLoggedIn: return "gh is not logged in: run gh auth login"
+        case .notLoggedIn: return "Not signed in to GitHub"
         case .loggedIn, .unknown: return nil
         }
     }

@@ -199,7 +199,7 @@ struct AddRepoSheet: View {
     private func message(_ error: Error) -> String {
         guard let failure = error as? GhError else { return error.localizedDescription }
         switch failure.kind {
-        case .auth: return "gh is not logged in: run gh auth login"
+        case .auth: return "Not signed in to GitHub: sign in under General"
         default: return failure.message.isEmpty ? failure.kind.rawValue : failure.message
         }
     }

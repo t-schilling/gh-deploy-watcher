@@ -13,6 +13,7 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             errorLines
+            SignInControls(store: store)
             Divider()
             if store.config.repos.isEmpty {
                 emptyState

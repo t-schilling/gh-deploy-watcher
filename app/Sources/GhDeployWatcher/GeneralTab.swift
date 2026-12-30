@@ -12,7 +12,7 @@ struct GeneralTab: View {
 
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
-    @State private var gh: GhStatus?
+    @State private var confirmingSignOut = false
 
     private var callsPerHour: Int {
         Engine.callsPerHour(visible: store.engine.visibleRefs(config).count,
@@ -46,10 +46,25 @@ struct GeneralTab: View {
                 }
             }
             Section {
-                LabeledContent("gh") {
+                LabeledContent("GitHub") {
                     Text(verbatim: displayText(ghText))
                         .textSelection(.enabled)
                         .multilineTextAlignment(.trailing)
+                }
+                if case .loggedIn(let login)? = store.ghStatus, store.signIn == .idle {
+                    HStack {
+                        Spacer()
+                        Button("Switch account…") { store.startSignIn() }
+                        Button("Sign out…") { confirmingSignOut = true }
+                    }
+                    .confirmationDialog("Sign \(login) out of gh?", isPresented: $confirmingSignOut) {
+                        Button("Sign out", role: .destructive) { store.signOut() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("This also signs out gh in the terminal. Watching stops until you sign in again.")
+                    }
+                } else {
+                    SignInControls(store: store)
                 }
                 LabeledContent("Config") {
                     Button("Open config file") { NSWorkspace.shared.open(store.configURL) }
@@ -60,7 +75,7 @@ struct GeneralTab: View {
         .formStyle(.grouped)
         .task {
             loginStatus = SMAppService.mainApp.status
-            gh = await store.checkGh()
+            _ = await store.checkGh()
         }
         // The login item can be approved or removed in System Settings while this is open.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -79,10 +94,10 @@ struct GeneralTab: View {
     }
 
     private var ghText: String {
-        switch gh {
+        switch store.ghStatus {
         case nil: return "Checking…"
-        case .loggedIn(let login)?: return "Logged in as \(login)"
-        case .notLoggedIn?: return "Not logged in: run gh auth login"
+        case .loggedIn(let login)?: return "Signed in as \(login)"
+        case .notLoggedIn?: return "Not signed in"
         case .missing(let message)?: return message
         case .unknown(let message)?: return "Cannot check: \(message)"
         }
