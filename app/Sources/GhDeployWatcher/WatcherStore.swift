@@ -19,7 +19,7 @@ final class WatcherStore {
 
     @ObservationIgnored private let runner: GhRunner
     @ObservationIgnored private let notifier: Notifying
-    @ObservationIgnored private let configURL: URL
+    @ObservationIgnored let configURL: URL
     @ObservationIgnored private let stateURL: URL
     @ObservationIgnored private let gate = PassGate()
     /// Repos re-run while a pass was running, to poll once it ends.
@@ -114,6 +114,22 @@ final class WatcherStore {
                 notifier.rerunFailed(message)
             }
         }
+    }
+
+    func fetchRepos() async throws -> [String] {
+        let runner = runner
+        return try await offMain { try listRepos(runner: runner) }
+    }
+
+    func fetchWorkflows(of repo: String) async throws -> [WorkflowInfo] {
+        let runner = runner
+        return try await offMain { try listWorkflows(repo: repo, runner: runner) }
+    }
+
+    func checkGh() async -> GhStatus {
+        let runner = runner
+        let status = try? await offMain { ghStatus(runner: runner) }
+        return status ?? .unknown("cannot run gh")
     }
 
     func open(_ run: Run) {
@@ -219,6 +235,29 @@ final class WatcherStore {
         let runner = runner
         Task {
             ghLogin = try? await offMain { try currentLogin(runner: runner) }
+        }
+    }
+}
+
+enum GhStatus: Equatable, Sendable {
+    case loggedIn(String)
+    case notLoggedIn
+    case missing(String)
+    case unknown(String)
+}
+
+private func ghStatus(runner: GhRunner) -> GhStatus {
+    do {
+        return .loggedIn(try currentLogin(runner: runner))
+    } catch {
+        let failure = error as? GhError
+        let message = failure?.message ?? error.localizedDescription
+        switch failure?.kind {
+        case .missing?: return .missing(message)
+        case .auth?: return .notLoggedIn
+        case .network?, .rateLimit?: return .unknown(message)
+        // A revoked token answers with a plain 401.
+        default: return authOK(runner: runner) ? .unknown(message) : .notLoggedIn
         }
     }
 }

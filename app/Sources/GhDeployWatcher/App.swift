@@ -15,8 +15,7 @@ struct GhDeployWatcherApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            Text("Settings")
-                .frame(width: 320, height: 160)
+            SettingsView(store: store)
                 .onAppear { NSApplication.shared.activate() }
         }
     }
