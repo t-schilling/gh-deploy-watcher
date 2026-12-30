@@ -55,9 +55,10 @@ struct WorkflowRow: View {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(ageText(run.createdAt, now: Date()))
                         .monospacedDigit()
+                        .lineLimit(1)
                 }
                 .foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .trailing)
+                .frame(width: 36, alignment: .trailing)
                 Text(verbatim: runRef(run.title))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

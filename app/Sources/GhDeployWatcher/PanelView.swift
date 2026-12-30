@@ -69,8 +69,9 @@ struct PanelView: View {
     private var repoList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(store.config.repos, id: \.repo) { repo in
-                    RepoSection(store: store, repo: repo)
+                // By position and name: a repo may be listed twice.
+                ForEach(listed(store.config.repos)) { item in
+                    RepoSection(store: store, repo: item.repo)
                 }
             }
             .background(GeometryReader { proxy in
@@ -132,6 +133,15 @@ private struct ErrorLine: View {
         }
         .font(.callout)
     }
+}
+
+private struct ListedRepo: Identifiable {
+    let id: String
+    let repo: RepoConfig
+}
+
+private func listed(_ repos: [RepoConfig]) -> [ListedRepo] {
+    repos.enumerated().map { ListedRepo(id: "\($0.offset):\($0.element.repo)", repo: $0.element) }
 }
 
 private struct ListHeight: PreferenceKey {
