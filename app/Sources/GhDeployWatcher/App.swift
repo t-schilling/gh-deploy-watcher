@@ -29,7 +29,8 @@ private struct MenuBarIcon: View {
 
     var body: some View {
         let status = store.engine.menuStatus(store.config, configError: store.configError,
-                                             ghProblem: store.ghProblem, error: store.globalError)
+                                             ghProblem: store.ghProblem, error: store.globalError,
+                                             offHours: store.offHours)
         Image(nsImage: logoImage(face: faceColor(status.state),
                                  outline: colorScheme == .dark ? .white : .black))
             .help(displayText(status.text))

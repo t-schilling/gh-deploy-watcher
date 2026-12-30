@@ -8,6 +8,9 @@ private let pollConcurrency = 4
 private let listTimeout: TimeInterval = 120
 /// gh prints its code within a second or two; longer means it is stuck or its output changed.
 private let codeDeadline = 30
+/// Outside active hours the timer still wakes this often (seconds), in case the clock or the time
+/// zone changed.
+private let offHoursRecheck: Double = 900
 
 /// The app's single source of truth: config, engine state and everything that triggers a poll.
 @MainActor @Observable
@@ -28,6 +31,8 @@ final class WatcherStore {
     private(set) var signingOut = false
     /// Why the last sign-out failed.
     private(set) var signOutError: String?
+    /// Polling is on but the schedule is closed, so the app does not poll on its own.
+    private(set) var offHours = false
 
     @ObservationIgnored private let runner: GhRunner
     /// Runs `gh auth login`, which waits for the browser.
@@ -83,7 +88,7 @@ final class WatcherStore {
         Task { _ = await checkGh() }
         if state.polling {
             startTimer()
-            pollNow()
+            if !offHours { pollNow() }
         }
     }
 
@@ -103,6 +108,7 @@ final class WatcherStore {
 
     func stop() {
         engine.state.polling = false
+        offHours = false
         followUps = []
         persist()
         timer?.cancel()
@@ -116,7 +122,7 @@ final class WatcherStore {
     func setFilter(_ filter: Filter) {
         let newlyVisible = engine.setFilter(filter, config: config)
         persist()
-        if newlyVisible && engine.state.polling { pollNow() }
+        if newlyVisible && engine.state.polling && scheduleOpen() { pollNow() }
     }
 
     func toggle(_ repo: String) {
@@ -128,6 +134,26 @@ final class WatcherStore {
         engine.state.interval = max(minimumInterval, seconds)
         persist()
         if engine.state.polling { startTimer() }
+    }
+
+    func setSchedule(_ schedule: Schedule) {
+        guard schedule != engine.state.schedule else { return }
+        engine.state.schedule = schedule
+        persist()
+        guard engine.state.polling else { return }
+        let wasOff = offHours
+        startTimer()
+        // Opening the window counts as it opening on its own.
+        if wasOff && !offHours { pollNow() }
+    }
+
+    /// When the closed schedule opens again; `nil` when it never does.
+    var nextActiveStart: Date? {
+        engine.state.schedule.nextStart(after: Date(), calendar: .autoupdatingCurrent)
+    }
+
+    private func scheduleOpen() -> Bool {
+        engine.state.schedule.isActive(at: Date(), calendar: .autoupdatingCurrent)
     }
 
     /// Re-runs the failed jobs of `run`; a production re-run is confirmed first.
@@ -285,7 +311,8 @@ final class WatcherStore {
         let old = config
         loadConfigFile()
         let added = engine.newlyVisibleRepos(from: old, to: config)
-        guard engine.state.polling, !added.isEmpty else { return }
+        // Outside active hours the window's first pass covers them.
+        guard engine.state.polling, !added.isEmpty, scheduleOpen() else { return }
         if !runPass(engine.visibleRefs(config)) { followUps.formUnion(added) }
     }
 
@@ -374,22 +401,33 @@ final class WatcherStore {
         }
     }
 
+    /// Polls every interval while the schedule is open. When it is closed, sleeps until it opens
+    /// and polls at once.
     private func startTimer() {
         timer?.cancel()
         let interval = engine.state.interval
+        offHours = !scheduleOpen()
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(interval))
-                if Task.isCancelled { return }
-                self?.pollNow()
+                guard let wait = self?.nextWait(interval: interval) else { return }
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let self else { return }
+                offHours = !scheduleOpen()
+                if !offHours { pollNow() }
             }
         }
+    }
+
+    private func nextWait(interval: Int) -> Double {
+        if scheduleOpen() { return Double(interval) }
+        guard let next = nextActiveStart else { return offHoursRecheck }
+        return min(max(1, next.timeIntervalSinceNow), offHoursRecheck)
     }
 
     private func woke() {
         guard engine.state.polling else { return }
         startTimer()
-        pollNow()
+        if !offHours { pollNow() }
     }
 }
 
