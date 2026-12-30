@@ -120,7 +120,7 @@ app/
 | `github.py` | `GitHub.swift` | `GhRunner` protocol (`run(args) throws -> String`), `ProcessGhRunner`, `GhError(kind, message)` with the same `classifyError` rules; `latestRun`, `rerunFailed`, `listRepos`, `listWorkflows`, `authOK`; same `gh` arguments as today except `latestRun` (see Rate limit) |
 | `config.py` | `Config.swift` | same schema and validation messages, `configDir()` honoring `GH_DEPLOY_WATCHER_HOME`, atomic save mode `0600` |
 | `selection.py` | `Selection.swift` | `clean`, `suggest`, `preselect` |
-| `actions.poll` | `Poller.swift` | one poll pass: visible workflows only, per-key result or error, global error only when every attempted call failed with a global kind (`auth`, `missing`, `network`, `rate_limit`), `not_found` stored per key, other errors keep the last good entry; baseline mode |
+| `actions.poll` | `Poller.swift` | one poll pass: visible workflows only, per-key result or error, global error when every attempted call failed with a global kind (`auth`, `missing`, `network`, `rate_limit`, where `HTTP 401` / `Bad credentials` count as `auth`) or when no attempted call produced any result (first message shown), `not_found` stored per key, other errors keep the last good entry; baseline mode |
 
 `WatcherChecks` ports the behavior covered by `tests/test_model.py`, `test_github.py`, `test_config.py`,
 `test_selection.py` and the poll parts of `test_actions.py`, using a fake `GhRunner` and the JSON fixtures in
