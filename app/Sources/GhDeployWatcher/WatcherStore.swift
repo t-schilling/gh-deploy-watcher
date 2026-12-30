@@ -17,7 +17,8 @@ final class WatcherStore {
     private(set) var globalError: String?
     /// A pass is running.
     private(set) var isPolling = false
-    private(set) var ghLogin: String?
+    /// Why `gh` cannot be used at all, from the last check of it.
+    private(set) var ghProblem: String?
 
     @ObservationIgnored private let runner: GhRunner
     /// Only for the lists Settings asks for.
@@ -26,8 +27,8 @@ final class WatcherStore {
     @ObservationIgnored let configURL: URL
     @ObservationIgnored private let stateURL: URL
     @ObservationIgnored private let gate = PassGate()
-    /// Repos re-run while a pass was running, to poll once it ends.
-    @ObservationIgnored private var rerunFollowUps: Set<String> = []
+    /// Repos re-run or newly configured while a pass was running, to poll once it ends.
+    @ObservationIgnored private var followUps: Set<String> = []
     /// What `app-state.json` holds, so unchanged state is not written again.
     @ObservationIgnored private var savedState: AppState
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -46,14 +47,15 @@ final class WatcherStore {
         savedState = state
         engine = Engine(state: state)
 
-        reloadConfig()
+        // Not `reloadConfig`: the launch pass below covers every workflow.
+        loadConfigFile()
         configWatcher = ConfigWatcher(file: configURL) { [weak self] in self?.reloadConfig() }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.woke() }
         }
-        loadLogin()
+        Task { _ = await checkGh() }
         if state.polling {
             startTimer()
             pollNow()
@@ -69,12 +71,14 @@ final class WatcherStore {
         engine.state.seen = []
         persist()
         notifier.requestAuthorization()
+        recheckGh()
         startTimer()
         runPass(engine.visibleRefs(config), baseline: true)
     }
 
     func stop() {
         engine.state.polling = false
+        followUps = []
         persist()
         timer?.cancel()
         timer = nil
@@ -114,7 +118,7 @@ final class WatcherStore {
         Task {
             do {
                 try await offMain { try rerunFailed(repo: repo, runId: runId, runner: runner) }
-                pollAfterRerun([repo])
+                pollOrQueue([repo])
             } catch {
                 let message = (error as? GhError)?.message ?? error.localizedDescription
                 notifier.rerunFailed(message)
@@ -134,15 +138,31 @@ final class WatcherStore {
 
     func checkGh() async -> GhStatus {
         let runner = runner
-        let status = try? await offMain { ghStatus(runner: runner) }
-        return status ?? .unknown("cannot run gh")
+        let status = (try? await offMain { ghStatus(runner: runner) }) ?? .unknown("cannot run gh")
+        ghProblem = status.problem
+        return status
+    }
+
+    /// Looks again after a problem, which the user may have fixed meanwhile.
+    func recheckGh() {
+        guard ghProblem != nil else { return }
+        Task { _ = await checkGh() }
     }
 
     func open(_ run: Run) {
         openWebURL(run.url)
     }
 
+    /// Reloads the file and, while polling, polls at once if it added workflows to watch.
     func reloadConfig() {
+        let old = config
+        loadConfigFile()
+        let added = engine.newlyVisibleRepos(from: old, to: config)
+        guard engine.state.polling, !added.isEmpty else { return }
+        if !runPass(engine.visibleRefs(config)) { followUps.formUnion(added) }
+    }
+
+    private func loadConfigFile() {
         do {
             let loaded = try loadConfig(at: configURL)
             configError = nil
@@ -170,9 +190,9 @@ final class WatcherStore {
 
     /// Unlike other triggers, this one is not lost to a running pass: that pass may have asked
     /// GitHub before the re-run.
-    private func pollAfterRerun(_ repos: Set<String>) {
+    private func pollOrQueue(_ repos: Set<String>) {
         if !runPass(engine.visibleRefs(config).filter { repos.contains($0.repo) }) {
-            rerunFollowUps.formUnion(repos)
+            followUps.formUnion(repos)
         }
     }
 
@@ -187,10 +207,10 @@ final class WatcherStore {
             finish(pass, baseline: baseline)
             isPolling = false
             gate.end()
-            if !rerunFollowUps.isEmpty {
-                let repos = rerunFollowUps
-                rerunFollowUps = []
-                pollAfterRerun(repos)
+            if !followUps.isEmpty {
+                let repos = followUps
+                followUps = []
+                pollOrQueue(repos)
             }
         }
         return true
@@ -202,7 +222,8 @@ final class WatcherStore {
         globalError = pass.globalError
         // Only after the save, so a failure is announced at most once, even across launches.
         if persist() { notices.forEach(notifier.deployFailed) }
-        if pass.globalError == nil && ghLogin == nil { loadLogin() }
+        // An answer from GitHub means `gh` works again.
+        if !pass.results.isEmpty { ghProblem = nil }
     }
 
     /// Saves `app-state.json` if the state changed. False if it could not be written.
@@ -235,36 +256,6 @@ final class WatcherStore {
         guard engine.state.polling else { return }
         startTimer()
         pollNow()
-    }
-
-    private func loadLogin() {
-        let runner = runner
-        Task {
-            ghLogin = try? await offMain { try currentLogin(runner: runner) }
-        }
-    }
-}
-
-enum GhStatus: Equatable, Sendable {
-    case loggedIn(String)
-    case notLoggedIn
-    case missing(String)
-    case unknown(String)
-}
-
-private func ghStatus(runner: GhRunner) -> GhStatus {
-    do {
-        return .loggedIn(try currentLogin(runner: runner))
-    } catch {
-        let failure = error as? GhError
-        let message = failure?.message ?? error.localizedDescription
-        switch failure?.kind {
-        case .missing?: return .missing(message)
-        case .auth?: return .notLoggedIn
-        case .network?, .rateLimit?: return .unknown(message)
-        // A revoked token answers with a plain 401.
-        default: return authOK(runner: runner) ? .unknown(message) : .notLoggedIn
-        }
     }
 }
 

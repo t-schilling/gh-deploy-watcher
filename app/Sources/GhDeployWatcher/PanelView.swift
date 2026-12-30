@@ -24,7 +24,10 @@ struct PanelView: View {
         }
         .padding(12)
         .frame(width: panelWidth)
-        .onAppear { store.reloadConfig() }
+        .onAppear {
+            store.reloadConfig()
+            store.recheckGh()
+        }
     }
 
     private var header: some View {
@@ -54,7 +57,8 @@ struct PanelView: View {
     }
 
     @ViewBuilder private var errorLines: some View {
-        if let message = store.globalError {
+        // An unusable gh also fails every pass, so one line is enough.
+        if let message = store.ghProblem ?? store.globalError {
             ErrorLine(text: message)
         }
         if let message = store.configError {

@@ -28,20 +28,11 @@ private struct MenuBarIcon: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let state = store.engine.overall(store.config, error: store.globalError)
-        Image(nsImage: logoImage(face: faceColor(state), outline: colorScheme == .dark ? .white : .black))
-            .help(description(state))
-            .accessibilityLabel(description(state))
-    }
-
-    private func description(_ state: OverallState) -> String {
-        switch state {
-        case .paused: return "Deploy watcher: polling is paused"
-        case .error: return "Deploy watcher: cannot check some deploys"
-        case .prdFailed: return "A PRD deploy failed"
-        case .devFailed: return "A DEV deploy failed"
-        case .running: return "A deploy is running"
-        case .ok: return "All deploys are OK"
-        }
+        let status = store.engine.menuStatus(store.config, configError: store.configError,
+                                             ghProblem: store.ghProblem, error: store.globalError)
+        Image(nsImage: logoImage(face: faceColor(status.state),
+                                 outline: colorScheme == .dark ? .white : .black))
+            .help(displayText(status.text))
+            .accessibilityLabel(displayText(status.text))
     }
 }
