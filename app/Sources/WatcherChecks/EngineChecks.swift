@@ -102,6 +102,18 @@ let engineSuites: [(String, () -> Void)] = [
         checkEqual(engine.state.notified, ["30:1"])
         checkEqual(apply(&engine, ["acme/api/new.yml": failed(31)], added).map(\.run.id), [31])
     }),
+    ("errorIsNotAFirstResult", {
+        var engine = watching()
+        let added = config([workflow("prd.yml"), workflow("dev.yml", .dev), workflow("new.yml")])
+        engine.configChanged(added)
+        checkEqual(apply(&engine, ["acme/api/new.yml": .error("HTTP 404")], added), [])
+        check(!engine.state.seen.contains("acme/api/new.yml"), "an error marked the key seen")
+        checkEqual(apply(&engine, ["acme/api/new.yml": failed(30)], added), [])
+        checkEqual(engine.state.notified, ["30:1"])
+        // An error does not unsee a workflow that already had a result.
+        checkEqual(apply(&engine, [prdKey: .error("x")], added), [])
+        checkEqual(apply(&engine, [prdKey: failed(31)], added).count, 1)
+    }),
     ("removedWorkflowForgotten", {
         var engine = watching()
         engine.configChanged(config([workflow("prd.yml")]))

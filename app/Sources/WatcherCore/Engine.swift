@@ -25,8 +25,9 @@ private func allRefs(_ c: Config) -> [WorkflowRef] {
 
 /// Every change to `AppState`, including the decision of which failures are news.
 ///
-/// `state.seen` holds the workflows that have had a result since they became visible and
-/// configured: the first result of any other workflow is a silent baseline.
+/// `state.seen` holds the workflows that have had a result (a run, or no runs yet; not an error)
+/// since they became visible and configured: the first result of any other workflow is a silent
+/// baseline.
 public struct Engine {
     public var state: AppState
 
@@ -53,7 +54,9 @@ public struct Engine {
                     notices.append(FailureNotice(key: key, repo: ref.repo, label: ref.label, run: run))
                 }
             }
-            if seen.insert(key).inserted { state.seen.append(key) }
+            if case .error = entry {} else if seen.insert(key).inserted {
+                state.seen.append(key)
+            }
             state.last[key] = entry
         }
         state.lastPoll = now

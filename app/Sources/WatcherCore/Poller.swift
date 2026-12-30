@@ -38,6 +38,16 @@ private struct Outcome: Sendable {
     var globalError: String?
 }
 
+/// `gh` calls block their thread until it exits, so they stay off the cooperative pool.
+private let ghQueue = DispatchQueue(label: "gh-deploy-watcher.poll", qos: .utility,
+                                    attributes: .concurrent)
+
+private func fetchOffPool(_ ref: WorkflowRef, runner: GhRunner) async -> Outcome {
+    await withCheckedContinuation { continuation in
+        ghQueue.async { continuation.resume(returning: fetch(ref, runner: runner)) }
+    }
+}
+
 private func fetch(_ ref: WorkflowRef, runner: GhRunner) -> Outcome {
     do {
         let run = try latestRun(repo: ref.repo, file: ref.file, runner: runner)
@@ -60,10 +70,7 @@ public func poll(_ refs: [WorkflowRef], runner: GhRunner, concurrency: Int = 4) 
             if index >= max(1, concurrency), let (done, outcome) = await group.next() {
                 outcomes[done] = outcome
             }
-            group.addTask {
-                // The runner blocks its thread until gh exits.
-                (index, await Task.detached { fetch(ref, runner: runner) }.value)
-            }
+            group.addTask { (index, await fetchOffPool(ref, runner: runner)) }
         }
         for await (done, outcome) in group {
             outcomes[done] = outcome
