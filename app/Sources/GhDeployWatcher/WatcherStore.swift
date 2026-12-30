@@ -113,7 +113,10 @@ final class WatcherStore {
             notifier.rerunFailed("invalid repo or run id")
             return
         }
-        if ref.env == .prd && !confirmProductionRerun(repo: repo, runId: runId) { return }
+        if ref.env == .prd {
+            let detail = rerunDetail(label: ref.label, run: run, now: Date())
+            if !confirmProductionRerun(repo: repo, runId: runId, detail: detail) { return }
+        }
         let runner = runner
         Task {
             do {

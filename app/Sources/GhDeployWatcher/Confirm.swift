@@ -4,8 +4,9 @@ private let escapeKeyCode: UInt16 = 53
 
 /// Asks before a production re-run. True only if the user chose Re-run.
 @MainActor
-func confirmProductionRerun(repo: String, runId: Int) -> Bool {
-    confirm("Re-run failed jobs of run \(runId) in \(repo)? This redeploys to production.", action: "Re-run")
+func confirmProductionRerun(repo: String, runId: Int, detail: String) -> Bool {
+    confirm("Re-run failed jobs of run \(runId) in \(repo)? This redeploys to production.",
+            detail: detail, action: "Re-run")
 }
 
 /// Asks before Settings replaces a broken config file with an empty one.
@@ -16,10 +17,11 @@ func confirmConfigReset() -> Bool {
 
 /// A warning with Cancel as the default. True only if the user chose `action`.
 @MainActor
-private func confirm(_ message: String, action: String) -> Bool {
+private func confirm(_ message: String, detail: String = "", action: String) -> Bool {
     let alert = NSAlert()
     alert.alertStyle = .warning
     alert.messageText = message
+    alert.informativeText = detail
     let cancel = alert.addButton(withTitle: "Cancel")
     // AppKit gives a button titled "Cancel" Escape instead of Return, and a button holds only one
     // key, so Return is set here and Escape is handled by the monitor below.
