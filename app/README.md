@@ -41,9 +41,6 @@ bash scripts/build-app.sh --install   # builds and installs to /Applications (qu
 
 Bundle id `local.gh-deploy-watcher`, executable `GhDeployWatcher`, `LSUIElement` (menu bar only).
 
-The plugin's selection window, in `ui-shell/`, is a separate app with its own bundle id. It builds to
-`build/GhDeployWatcher.app` at the repo root and is never installed.
-
 ## Design docs
 
 - [Native app design](../docs/superpowers/specs/2026-12-30-native-mac-app-design.md) and

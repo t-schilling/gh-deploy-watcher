@@ -43,7 +43,7 @@ private func latest(_ out: String) throws -> Run? {
     try latestRun(repo: "acme/api", file: "d.yml", runner: FakeRunner(out))
 }
 
-/// `tests/fixtures/run_list_failure.json` with the REST field names.
+/// A failed run, as the REST API returns it.
 func restRun(_ overrides: [String: Any] = [:]) -> String {
     var run: [String: Any] = [
         "id": 1002, "status": "completed", "conclusion": "failure",

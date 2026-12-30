@@ -269,7 +269,7 @@ public func ghStatus(runner: GhRunner) -> GhStatus {
 private let repoNameRegex = try! NSRegularExpression(
     pattern: #"(?!\.{1,2}/)[A-Za-z0-9_.][A-Za-z0-9_.-]*/(?!\.{1,2}\z)[A-Za-z0-9_.][A-Za-z0-9_.-]*"#)
 
-/// `_REPO_RE` from the plugin's actions.py, matched against the whole string.
+/// An `owner/name` GitHub repo name, matched against the whole string; rejects `.` and `..` parts.
 public func validRepoName(_ s: String) -> Bool {
     let whole = NSRange(s.startIndex..., in: s)
     return repoNameRegex.firstMatch(in: s, options: .anchored, range: whole)?.range == whole

@@ -9,7 +9,7 @@ public enum Entry: Codable, Equatable, Sendable {
 
 private let minimumInterval = 60
 
-/// State only the app keeps (`app-state.json`); the plugin never reads it.
+/// The app's own state (`app-state.json`), apart from what to watch (`config.json`).
 public struct AppState: Codable, Equatable {
     public var polling = false
     public var filter: Filter = .both

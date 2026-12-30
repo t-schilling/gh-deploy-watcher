@@ -170,17 +170,22 @@ An app opened from Finder does not see variables set in your shell.
 
 1. Turn off **Launch at login** in Settings > General, then **Quit**.
 2. Delete `/Applications/GH Deploy Watcher.app`.
-3. Optional: delete `~/.config/gh-deploy-watcher/`. The SwiftBar plugin also uses this folder, if you run it.
+3. Optional: delete `~/.config/gh-deploy-watcher/`.
 4. Optional: remove the certificate. In Keychain Access, search for "GH Deploy Watcher Local" and
    delete the certificate and its private key.
 
 ## Coming from the SwiftBar plugin
 
-The app replaces the [SwiftBar plugin](docs/swiftbar-plugin.md) this repo started with.
-- It reads the same `config.json`, so your repos and workflows carry over.
-- Once the app works, turn the plugin off: **Stop polling** in its menu, or `./install.sh --uninstall`
-  from the repo root, which keeps your config.
-- With both running you get duplicate notifications, and together they can exceed the rate limit.
+This repo started as a SwiftBar plugin in Python, which the app replaces. The plugin was removed. Its
+last version is at commit
+[`a4d1cf0`](https://github.com/t-schilling/gh-deploy-watcher/tree/a4d1cf0).
+
+- **Turn the plugin off first.** Run `./install.sh --uninstall` in your old checkout before you pull,
+  or delete `gh-deploy-watcher.1m.py` from SwiftBar's plugin folder.
+- **Your config carries over.** The app reads the same `config.json`, so your repos and workflows are
+  already there.
+- **The plugin's own state can go:** `~/.config/gh-deploy-watcher/state.json`, `state.lock` and `ui.lock`. The app
+  does not use them.
 
 ## Development
 
