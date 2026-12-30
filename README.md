@@ -69,7 +69,7 @@ Gatekeeper does not get in the way: the app is built on your machine, not downlo
 | orange | a DEV workflow failed, and no PRD one |
 | yellow | something is running |
 | green | everything you watch is fine |
-| gray | polling is stopped, or something needs attention (hover for the reason) |
+| gray | polling is stopped, it is outside active hours, or something needs attention (hover for the reason) |
 
 ### The panel
 
@@ -77,7 +77,8 @@ Gatekeeper does not get in the way: the app is built on your machine, not downlo
   - **View**: Both / PRD / DEV;
   - **Poll now**;
   - the time of the last poll.
-- **Error lines:** any problem shows here, with what to do about it.
+- **Error lines:** any problem shows here, with what to do about it. Outside active hours a line
+  says so and when checking resumes (for example `Resumes Monday at 09:00`).
 - **Repo list:**
   - Click a repo's name to collapse it to a one-line summary. A failure inside a collapsed repo still
     colors the icon.
@@ -94,7 +95,9 @@ Gatekeeper does not get in the way: the app is built on your machine, not downlo
   - **Reset config…** to start over.
 - **General:**
   - **Check every**: 1, 2 or 5 minutes;
-  - an estimate of the GitHub calls per hour;
+  - **Check during**: **Always**, **Business hours** (Monday to Friday, 09:00–19:00) or **Custom**
+    (a start time, an end time and the days of the week);
+  - an estimate of the GitHub calls per hour, and per day when the hours are limited;
   - **Launch at login**;
   - your GitHub account, with **Switch account…** and **Sign out…**;
   - **Open config file**.
@@ -105,7 +108,16 @@ Gatekeeper does not get in the way: the app is built on your machine, not downlo
 - GitHub allows 5,000 an hour per account, shared with everything else that uses your `gh` login.
 - Settings shows the estimate and warns above 2,500. Watch fewer workflows or check less often if
   you get close.
-- After sleep, one pass runs as soon as the Mac wakes.
+- After sleep, one pass runs as soon as the Mac wakes, if it is within active hours.
+
+### Active hours
+
+- Outside the hours you choose in **Check during**, the app does not ask GitHub on its own and sends
+  no notifications. When the hours begin, for example Monday at 09:00, one pass runs at once and
+  announces the failures that happened meanwhile, once each.
+- **Poll now**, **Start polling** and **Re-run** still work at any time.
+- Times are your Mac's local time. A Custom end before the start runs past midnight into the next
+  day; the same start and end means the whole day. Public holidays are not skipped.
 
 ## Update
 
@@ -153,8 +165,8 @@ An app opened from Finder does not see variables set in your shell.
     ]
   }
   ```
-- `app-state.json`: whether polling is on, the view, the interval, the last results and the runs
-  already notified.
+- `app-state.json`: whether polling is on, the view, the interval, the active hours, the last results
+  and the runs already notified.
 
 ## Security and privacy
 

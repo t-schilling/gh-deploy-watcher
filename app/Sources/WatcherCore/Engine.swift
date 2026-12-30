@@ -146,8 +146,9 @@ public struct Engine {
     }
 
     /// `overall`, except that it is never green when nothing is being watched or `gh` is unusable.
+    /// `offHours`: polling is on but the schedule is closed, so the results may be stale.
     public func menuStatus(_ c: Config, configError: String?, ghProblem: String?,
-                           error: String?) -> MenuStatus {
+                           error: String?, offHours: Bool = false) -> MenuStatus {
         if let ghProblem { return MenuStatus(state: .error, text: "Deploy watcher: \(ghProblem)") }
         if allRefs(c).isEmpty {
             if configError != nil {
@@ -156,6 +157,9 @@ public struct Engine {
             if state.polling {
                 return MenuStatus(state: .error, text: "Deploy watcher: No repos configured")
             }
+        }
+        if state.polling && offHours {
+            return MenuStatus(state: .paused, text: "Deploy watcher: outside active hours")
         }
         let overall = overall(c, error: error)
         return MenuStatus(state: overall, text: description(overall))
@@ -193,5 +197,10 @@ public struct Engine {
 
     public static func callsPerHour(visible: Int, interval: Int) -> Int {
         visible * 3600 / interval
+    }
+
+    /// Average over a week, counting only the hours `schedule` is open.
+    public static func callsPerDay(visible: Int, interval: Int, schedule: Schedule) -> Int {
+        visible * schedule.activeSecondsPerWeek / interval / 7
     }
 }

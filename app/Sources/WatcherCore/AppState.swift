@@ -19,10 +19,12 @@ public struct AppState: Codable, Equatable {
     public var seen: [String] = []
     public var last: [String: Entry] = [:]
     public var lastPoll: Double?
+    /// When polling runs on its own.
+    public var schedule = Schedule()
 
     public init(polling: Bool = false, filter: Filter = .both, interval: Int = 60,
                 collapsed: [String] = [], notified: [String] = [], seen: [String] = [],
-                last: [String: Entry] = [:], lastPoll: Double? = nil) {
+                last: [String: Entry] = [:], lastPoll: Double? = nil, schedule: Schedule = Schedule()) {
         self.polling = polling
         self.filter = filter
         self.interval = interval
@@ -31,6 +33,7 @@ public struct AppState: Codable, Equatable {
         self.seen = seen
         self.last = last
         self.lastPoll = lastPoll
+        self.schedule = schedule
     }
 
     /// A missing or unreadable field keeps its default, so one bad value never discards the rest
@@ -49,6 +52,7 @@ public struct AppState: Codable, Equatable {
         let entries: [String: Lenient<Entry>] = read(.last) ?? [:]
         last = entries.compactMapValues(\.value)
         lastPoll = read(.lastPoll)
+        schedule = read(.schedule) ?? schedule
     }
 }
 

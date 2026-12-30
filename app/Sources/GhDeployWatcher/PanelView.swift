@@ -13,6 +13,9 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             errorLines
+            if store.engine.state.polling && store.offHours {
+                OffHoursLine(store: store)
+            }
             SignInControls(store: store)
             Divider()
             if store.config.repos.isEmpty {
@@ -117,6 +120,28 @@ private struct SettingsButton: View {
             Label(title, systemImage: "gearshape")
         }
         .simultaneousGesture(TapGesture().onEnded { NSApplication.shared.activate() })
+    }
+}
+
+/// Says that the app is not polling on its own, and until when.
+private struct OffHoursLine: View {
+    let store: WatcherStore
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            Label {
+                Text(verbatim: "Outside active hours. " + resume(now: context.date))
+            } icon: {
+                Image(systemName: "moon.zzz.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.callout)
+        }
+    }
+
+    private func resume(now: Date) -> String {
+        guard let next = store.nextActiveStart else { return "No days are chosen in Settings." }
+        return resumeText(next, now: now, calendar: .autoupdatingCurrent) + "."
     }
 }
 
