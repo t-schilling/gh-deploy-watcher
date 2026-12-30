@@ -105,6 +105,9 @@ let githubSuites: [(String, () -> Void)] = [
             ("dial tcp: lookup api.github.com: no such host", .network),
             ("dial tcp 1.2.3.4:443: connect: Connection refused", .network),
             ("net/http: TLS handshake timeout", .network),
+            ("gh: Bad credentials (HTTP 401)", .auth),
+            ("gh: Requires authentication (HTTP 401)", .auth),
+            ("BAD CREDENTIALS", .auth),
             ("boom", .other),
         ]
         for (message, expected) in cases {

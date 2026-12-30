@@ -28,7 +28,10 @@ private let networkHints = [
 public func classifyError(_ stderr: String) -> GhErrorKind {
     let low = stderr.lowercased()
     if low.contains("http 404") || low.contains("not found") { return .notFound }
-    if low.contains("gh auth login") || low.contains("authentication") { return .auth }
+    // A rejected or expired token gives only `gh: Bad credentials (HTTP 401)`.
+    if ["gh auth login", "authentication", "bad credentials", "http 401"].contains(where: low.contains) {
+        return .auth
+    }
     if low.contains("rate limit") { return .rateLimit }
     if networkHints.contains(where: low.contains) { return .network }
     return .other

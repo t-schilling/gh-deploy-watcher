@@ -84,6 +84,18 @@ let pollerSuites: [(String, () -> Void)] = [
                          runner(["a.yml": auth, "b.yml": GhError(kind: .notFound, message: "404")]))
         checkEqual(mixed.globalError, nil)
     }),
+    ("everyCallFailingSetsGlobalError", {
+        let saml = GhError(kind: .other, message: "gh: Resource protected by organization SAML (HTTP 403)")
+        let all = pass([ref("a.yml"), ref("b.yml")],
+                       runner(["a.yml": saml, "b.yml": GhError(kind: .other, message: "gh: HTTP 502")]))
+        checkEqual(all.globalError, saml.message)
+        checkEqual(all.results, [:])
+        let mixed = pass([ref("a.yml"), ref("b.yml")],
+                         runner(["a.yml": GhError(kind: .auth, message: "x"), "b.yml": saml]))
+        checkEqual(mixed.globalError, "x")
+        // Unparseable output from every call is just as blind.
+        check(pass([ref("a.yml")], FakeRunner("not json")).globalError != nil, "no global error")
+    }),
     ("nothingToPoll", {
         checkEqual(pass([], FakeRunner()), PollPass(results: [:], globalError: nil, attempted: 0))
     }),

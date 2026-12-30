@@ -30,12 +30,10 @@ public struct PollPass: Equatable {
     }
 }
 
-/// Failures that are not about one workflow.
-private let globalKinds: Set<GhErrorKind> = [.auth, .missing, .network, .rateLimit]
-
 private struct Outcome: Sendable {
     var entry: Entry?
-    var globalError: String?
+    /// Why there is no entry.
+    var failure: String?
 }
 
 /// `gh` calls block their thread until it exits, so they stay off the cooperative pool.
@@ -55,14 +53,14 @@ private func fetch(_ ref: WorkflowRef, runner: GhRunner) -> Outcome {
     } catch let error as GhError {
         let message = error.message.isEmpty ? error.kind.rawValue : error.message
         if error.kind == .notFound { return Outcome(entry: .error(message)) }
-        return Outcome(globalError: globalKinds.contains(error.kind) ? message : nil)
+        return Outcome(failure: message)
     } catch {
-        return Outcome()
+        return Outcome(failure: error.localizedDescription)
     }
 }
 
 /// Fetches the latest run of every ref, with at most `concurrency` calls in flight.
-/// `globalError` is set only when every call failed for a reason that affects all of them.
+/// `globalError` is the first failure when no call gave an entry: nothing could be checked.
 public func poll(_ refs: [WorkflowRef], runner: GhRunner, concurrency: Int = 4) async -> PollPass {
     let outcomes = await withTaskGroup(of: (Int, Outcome).self) { group in
         var outcomes = [Outcome](repeating: Outcome(), count: refs.count)
@@ -82,8 +80,7 @@ public func poll(_ refs: [WorkflowRef], runner: GhRunner, concurrency: Int = 4) 
     for (ref, outcome) in zip(refs, outcomes) {
         results[ref.key] = outcome.entry
     }
-    let errors = outcomes.compactMap(\.globalError)
     return PollPass(results: results,
-                    globalError: errors.count == refs.count ? errors.first : nil,
+                    globalError: results.isEmpty ? outcomes.compactMap(\.failure).first : nil,
                     attempted: refs.count)
 }
