@@ -53,7 +53,7 @@ public func configDir(env: [String: String] = ProcessInfo.processInfo.environmen
 }
 
 /// `owner/name`, with no `.` or `..` segment and no segment that looks like a flag.
-private func validRepoName(_ name: String) -> Bool {
+private func validConfigRepo(_ name: String) -> Bool {
     let segments = name.unicodeScalars.split(separator: "/", omittingEmptySubsequences: false)
     return segments.count == 2 && segments.allSatisfy { segment in
         let text = String(segment)
@@ -88,7 +88,7 @@ public func parseConfig(_ json: Any) throws -> Config {
     var seen: Set<[String]> = []
     let repos = try rawRepos.map { raw -> RepoConfig in
         guard let entry = raw as? [String: Any] else { throw fail("each entry in 'repos' must be an object") }
-        guard let repo = entry["repo"] as? String, validRepoName(repo) else {
+        guard let repo = entry["repo"] as? String, validConfigRepo(repo) else {
             throw fail("invalid repo \(describe(entry["repo"])): expected 'owner/name'")
         }
         guard let rawWorkflows = (entry["workflows"] ?? [Any]()) as? [Any] else {
