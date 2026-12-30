@@ -127,8 +127,11 @@ final class WatcherStore {
             if loaded != config { config = loaded }
             var next = engine
             next.configChanged(loaded)
-            if next.state != engine.state { engine = next }
-            persist()
+            // Only on a change: a failed write also wakes the directory watcher, which calls this.
+            if next.state != engine.state {
+                engine = next
+                persist()
+            }
         } catch {
             configError = (error as? ConfigError)?.message ?? error.localizedDescription
         }
