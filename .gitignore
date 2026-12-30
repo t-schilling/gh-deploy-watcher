@@ -221,3 +221,6 @@ __marimo__/
 
 # Swift package build products
 .build/
+
+# Superpowers scratch
+.superpowers/
