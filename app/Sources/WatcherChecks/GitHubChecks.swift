@@ -215,6 +215,21 @@ let githubSuites: [(String, () -> Void)] = [
     ("missingGhIsMissingKind", {
         withTempDir { dir in
             checkEqual(kind { _ = try ghRunner(dir).run(["auth", "status"]) }, .missing)
+            do {
+                _ = try ghRunner(dir).run(["auth", "status"])
+            } catch {
+                let message = (error as? GhError)?.message ?? ""
+                check(message.hasPrefix("gh CLI not found (looked in: "), message)
+                check(message.contains(dir.path), message)
+            }
+            let repeated = ProcessGhRunner(extraPath: ["/nonexistent", dir.path],
+                                           environment: ["PATH": "\(dir.path):\(dir.path)"])
+            do {
+                _ = try repeated.run(["auth", "status"])
+            } catch {
+                checkEqual((error as? GhError)?.message,
+                           "gh CLI not found (looked in: \(dir.path), /nonexistent)")
+            }
         }
     }),
     ("processRunnerPassesArgsAndPath", {

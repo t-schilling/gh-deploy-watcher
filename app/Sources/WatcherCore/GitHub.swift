@@ -81,7 +81,11 @@ public struct ProcessGhRunner: GhRunner {
     }
 
     public func run(_ args: [String]) throws -> String {
-        guard let gh = locateGh() else { throw GhError(kind: .missing, message: "gh CLI not found") }
+        guard let gh = locateGh() else {
+            var listed: Set<String> = []
+            let looked = searchPath.filter { listed.insert($0).inserted }.joined(separator: ", ")
+            throw GhError(kind: .missing, message: "gh CLI not found (looked in: \(looked))")
+        }
         let process = Process()
         let stdout = Pipe()
         let stderr = Pipe()

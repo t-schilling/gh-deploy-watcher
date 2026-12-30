@@ -5,13 +5,12 @@ import WatcherCore
 @main
 struct GhDeployWatcherApp: App {
     @State private var store = WatcherStore()
-    @State private var appearance = AppearanceObserver()
 
     var body: some Scene {
         MenuBarExtra {
             PanelView(store: store)
         } label: {
-            MenuBarIcon(store: store, appearance: appearance)
+            MenuBarIcon(store: store)
         }
         .menuBarExtraStyle(.window)
 
@@ -26,11 +25,12 @@ struct GhDeployWatcherApp: App {
 /// The logo, its face coloured by the overall state.
 private struct MenuBarIcon: View {
     let store: WatcherStore
-    let appearance: AppearanceObserver
+    /// In a `MenuBarExtra` label this is the menu bar's appearance, which can differ from the app's.
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let state = store.engine.overall(store.config, error: store.globalError)
-        Image(nsImage: logoImage(face: faceColor(state), outline: appearance.isDark ? .white : .black))
+        Image(nsImage: logoImage(face: faceColor(state), outline: colorScheme == .dark ? .white : .black))
             .help(description(state))
             .accessibilityLabel(description(state))
     }

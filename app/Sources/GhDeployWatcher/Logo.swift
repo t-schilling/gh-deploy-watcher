@@ -1,5 +1,4 @@
 import AppKit
-import Observation
 import WatcherCore
 
 private func rgb(_ hex: Int, alpha: CGFloat = 1) -> NSColor {
@@ -114,20 +113,4 @@ private func stroke(_ path: NSBezierPath, _ color: NSColor, width: CGFloat) {
     path.lineCapStyle = .round
     path.lineJoinStyle = .round
     path.stroke()
-}
-
-/// Whether the app's appearance is dark, kept current, for the logo's outline.
-@MainActor @Observable
-final class AppearanceObserver {
-    private(set) var isDark = false
-    @ObservationIgnored private var observation: NSKeyValueObservation?
-
-    init() {
-        observation = NSApplication.shared.observe(\.effectiveAppearance, options: [.initial, .new]) {
-            [weak self] app, _ in
-            MainActor.assumeIsolated {
-                self?.isDark = app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            }
-        }
-    }
 }
