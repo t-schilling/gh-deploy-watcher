@@ -23,11 +23,12 @@ private func allRefs(_ c: Config) -> [WorkflowRef] {
     }
 }
 
-/// Every change to `AppState`, including the decision of which failures are news.
+/// Decides which failures are news, and applies polls, filter, config and collapse changes to
+/// `AppState`.
 ///
 /// `state.seen` holds the workflows that have had a result (a run, or no runs yet; not an error)
 /// since they became visible and configured: the first result of any other workflow is a silent
-/// baseline.
+/// baseline. A baseline pass also unsees the visible workflows it got no result for.
 public struct Engine {
     public var state: AppState
 
@@ -44,21 +45,29 @@ public struct Engine {
     public mutating func apply(_ p: PollPass, config: Config, now: Double, baseline: Bool) -> [FailureNotice] {
         var notices: [FailureNotice] = []
         var seen = Set(state.seen)
+        var unanswered: Set<String> = []
         // A pass can finish after the filter or the config changed; what is no longer shown is dropped.
         for ref in visibleRefs(config) {
             let key = ref.key
-            guard let entry = p.results[key] else { continue }
+            guard let entry = p.results[key] else {
+                unanswered.insert(key)
+                continue
+            }
             if case .run(let run) = entry, classify(run) == .failed, !state.notified.contains(run.notifyKey) {
                 state.notified.append(run.notifyKey)
                 if !baseline && seen.contains(key) {
                     notices.append(FailureNotice(key: key, repo: ref.repo, label: ref.label, run: run))
                 }
             }
-            if case .error = entry {} else if seen.insert(key).inserted {
+            if case .error = entry {
+                unanswered.insert(key)
+            } else if seen.insert(key).inserted {
                 state.seen.append(key)
             }
             state.last[key] = entry
         }
+        // Otherwise a failure from before the baseline would be announced by a later pass.
+        if baseline { state.seen.removeAll { unanswered.contains($0) } }
         state.lastPoll = now
         state.notified = Array(state.notified.suffix(notifiedCap))
         return notices
@@ -76,7 +85,8 @@ public struct Engine {
 
     public mutating func configChanged(_ c: Config) {
         let configured = Set(allRefs(c).map(\.key))
-        state.seen.removeAll { !configured.contains($0) }
+        let visible = Set(visibleRefs(c).map(\.key))
+        state.seen.removeAll { !visible.contains($0) }
         state.last = state.last.filter { configured.contains($0.key) }
         pruneCollapsed(c)
     }

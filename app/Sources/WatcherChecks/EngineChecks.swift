@@ -114,6 +114,31 @@ let engineSuites: [(String, () -> Void)] = [
         checkEqual(apply(&engine, [prdKey: .error("x")], added), [])
         checkEqual(apply(&engine, [prdKey: failed(31)], added).count, 1)
     }),
+    ("envChangeHidingAWorkflowUnseesIt", {
+        var engine = watching()
+        _ = engine.setFilter(.prd, config: config())
+        let moved = config([workflow("prd.yml", .dev), workflow("dev.yml", .dev)])
+        engine.configChanged(moved)
+        checkEqual(engine.state.seen, [])
+        checkEqual(engine.state.last.keys.sorted(), [devKey, prdKey])
+        checkEqual(engine.setFilter(.both, config: moved), true)
+        checkEqual(apply(&engine, [prdKey: failed(20)], moved), [])
+        checkEqual(engine.state.notified, ["20:1"])
+    }),
+    ("baselineUnseesWorkflowsWithoutAResult", {
+        // One workflow's fetch errors during the baseline, the other returns no entry.
+        for results: [String: Entry] in [[prdKey: .error("404")], [:]] {
+            var engine = watching()
+            checkEqual(apply(&engine, results, baseline: true), [])
+            checkEqual(engine.state.seen, [])
+            checkEqual(apply(&engine, [prdKey: failed(10), devKey: failed(11)]), [])
+            checkEqual(engine.state.notified, ["10:1", "11:1"])
+            checkEqual(apply(&engine, [prdKey: failed(12)]).count, 1)
+        }
+        var engine = watching()
+        _ = apply(&engine, [prdKey: .run(run(1)), devKey: Entry.none], baseline: true)
+        checkEqual(engine.state.seen.sorted(), [devKey, prdKey])
+    }),
     ("removedWorkflowForgotten", {
         var engine = watching()
         engine.configChanged(config([workflow("prd.yml")]))
